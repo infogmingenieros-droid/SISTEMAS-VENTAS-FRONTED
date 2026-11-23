@@ -67,7 +67,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconBuildingSkyscraper,
         permisos: ["clientes:leer"],
         descripcion: "Contratantes, su RUC y direcciones fiscales.",
-        entrega: "10b",
       },
       {
         etiqueta: "Proyectos y contratos",
@@ -75,7 +74,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconBriefcase,
         permisos: ["proyectos:leer"],
         descripcion: "Proyectos, contratos, adendas y sus documentos.",
-        entrega: "10b",
       },
       {
         etiqueta: "Catálogo de servicios",
@@ -83,7 +81,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconCategory,
         permisos: [],
         descripcion: "Líneas de servicio y tipos de entregable.",
-        entrega: "10b",
       },
       {
         etiqueta: "Cuentas de GM",
@@ -91,7 +88,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconBuildingBank,
         permisos: ["cobranzas:leer"],
         descripcion: "Cuentas bancarias de la empresa (BCP, BBVA y Banco de la Nación).",
-        entrega: "10b",
       },
     ],
   },
@@ -228,7 +224,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconUsers,
         permisos: ["usuarios:gestionar"],
         descripcion: "Usuarios, roles, permisos y bloqueos.",
-        entrega: "10b",
       },
       {
         etiqueta: "Parámetros",
@@ -236,7 +231,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconSettings,
         permisos: ["parametros:gestionar"],
         descripcion: "Tolerancias, tasas por vigencia, series y feriados.",
-        entrega: "10b",
       },
     ],
   },
