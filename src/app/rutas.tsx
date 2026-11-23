@@ -2,7 +2,6 @@ import type { ComponentType } from "react";
 import { Outlet, type RouteObject } from "react-router";
 import { ITEMS_MENU } from "@/app/navegacion";
 import { MarcoAplicacion } from "@/diseno/MarcoAplicacion";
-import { EnPreparacion } from "@/modulos/sistema/EnPreparacion";
 import { ErrorDeRuta } from "@/modulos/sistema/ErrorDeRuta";
 import { NoEncontrada } from "@/modulos/sistema/NoEncontrada";
 import { RequierePermiso, RutaPrivada } from "@/sesion/guardas";
@@ -141,6 +140,46 @@ const VISTAS_IMPLEMENTADAS: RouteObject[] = [
       ),
     },
   ]),
+  modulo("/reportes/cuentas-por-cobrar", [
+    {
+      index: true,
+      ...vista(
+        async () =>
+          (await import("@/modulos/reportes/PaginaCuentasPorCobrar")).PaginaCuentasPorCobrar,
+      ),
+    },
+  ]),
+  modulo("/reportes/estado-de-cuenta", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/reportes/PaginaEstadoCuenta")).PaginaEstadoCuenta,
+      ),
+    },
+  ]),
+  modulo("/reportes/experiencia", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/reportes/PaginaExperiencia")).PaginaExperiencia,
+      ),
+    },
+  ]),
+  modulo("/reportes/resumen-gerencial", [
+    {
+      index: true,
+      ...vista(
+        async () =>
+          (await import("@/modulos/reportes/PaginaResumenGerencial")).PaginaResumenGerencial,
+      ),
+    },
+  ]),
+  modulo("/auditoria", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/auditoria/PaginaAuditoria")).PaginaAuditoria),
+    },
+  ]),
   modulo("/cuentas", [
     {
       index: true,
@@ -169,7 +208,7 @@ const VISTAS_IMPLEMENTADAS: RouteObject[] = [
   ]),
 ];
 
-/** Rutas de la aplicación. Las opciones de etapas pendientes muestran «en preparación». */
+/** Rutas de la aplicación. */
 export const rutas: RouteObject[] = [
   {
     path: "/ingresar",
@@ -211,9 +250,6 @@ export const rutas: RouteObject[] = [
             ...vista(async () => (await import("@/modulos/inicio/PaginaInicio")).PaginaInicio),
           },
           ...VISTAS_IMPLEMENTADAS,
-          ...ITEMS_MENU.filter((item) => item.entrega !== undefined).map((item) =>
-            modulo(item.ruta, [{ index: true, element: <EnPreparacion item={item} /> }]),
-          ),
           { path: "*", element: <NoEncontrada /> },
         ],
       },
