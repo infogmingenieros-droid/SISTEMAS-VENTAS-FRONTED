@@ -1,0 +1,137 @@
+/* Menú lateral: siempre oscuro, en el azul marino de la marca GM. */
+.lateral {
+  background-color: var(--gm-lateral-fondo);
+  border-inline-end: none;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding-inline: var(--mantine-spacing-md);
+  border-bottom: 1px solid var(--gm-lateral-borde);
+}
+
+.marcaColapsada {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.seccion {
+  margin: var(--mantine-spacing-md) 0 6px;
+  padding-inline: 12px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.separador {
+  height: 1px;
+  margin: var(--mantine-spacing-sm) 12px;
+  background-color: var(--gm-lateral-borde);
+}
+
+.enlace {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--mantine-radius-md);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.enlace:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.enlace:focus-visible {
+  outline: 2px solid var(--gm-color-hoja);
+  outline-offset: 1px;
+}
+
+.enlace[aria-current="page"] {
+  background-color: rgba(0, 200, 112, 0.14);
+  color: #fff;
+}
+
+.enlace[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background-color: var(--gm-color-hoja);
+}
+
+.icono {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.enlace[aria-current="page"] .icono {
+  color: var(--gm-color-hoja);
+}
+
+.colapsado .enlace {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.pie {
+  padding: var(--mantine-spacing-xs);
+  border-top: 1px solid var(--gm-lateral-borde);
+}
+
+.botonColapsar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: var(--mantine-radius-md);
+  color: rgba(255, 255, 255, 0.6);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.botonColapsar:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.colapsado .botonColapsar {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.encabezado {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  padding-inline: var(--mantine-spacing-md);
+  background-color: var(--mantine-color-body);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.contenido {
+  background-color: var(--gm-pagina-fondo);
+  min-height: 100dvh;
+}
+
+.contenedor {
+  max-width: 1440px;
+  margin-inline: auto;
+}

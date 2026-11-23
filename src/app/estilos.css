@@ -1,0 +1,31 @@
+/* Estilos globales mínimos; el resto vive en el tema de Mantine y en CSS Modules. */
+
+body {
+  background-color: var(--gm-pagina-fondo);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tarjetas que funcionan como enlace (accesos rápidos). */
+.gm-tarjeta-enlace {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+a:hover > .gm-tarjeta-enlace,
+a:focus-visible > .gm-tarjeta-enlace {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: var(--mantine-shadow-sm);
+}
+
+a:focus-visible > .gm-tarjeta-enlace {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  a:hover > .gm-tarjeta-enlace {
+    transform: translateY(-1px);
+  }
+}
