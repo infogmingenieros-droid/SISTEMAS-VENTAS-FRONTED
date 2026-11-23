@@ -1,0 +1,27 @@
+# Dependencias, compilación y cachés
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Variables de entorno (solo se versiona el ejemplo)
+.env
+.env.*
+!.env.example
+
+# Editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Documentos con datos reales (nunca versionar)
+*.xlsx
+*.xls
+*.csv
