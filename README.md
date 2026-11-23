@@ -8,8 +8,8 @@ La Fase 10 se entrega en etapas, cada una en su PR hacia `dev`:
 
 | Etapa | Alcance                                                                                                                                 | Estado      |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| 10a   | Fundaciones: proyecto, identidad visual, sesión con cola de renovación entre pestañas, menú por permisos, tablero de inicio por rol, CI | En revisión |
-| 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | Pendiente   |
+| 10a   | Fundaciones: proyecto, identidad visual, sesión con cola de renovación entre pestañas, menú por permisos, tablero de inicio por rol, CI | Fusionada   |
+| 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | En revisión |
 | 10c   | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13)                                                   | Pendiente   |
 | 10d   | Detracciones: constancias, vencimientos e importación y conciliación del extracto del Banco de la Nación                                | Pendiente   |
 | 10e   | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA                                             | Pendiente   |
@@ -84,7 +84,7 @@ En desarrollo, Vite reenvía `/api` al backend (proxy), así que navegador, fron
 | `npm run coverage`                    | Pruebas con cobertura (mínimos: 80 % de líneas, 75 % de ramas) |
 | `npm run api:tipos [-- <ruta-o-url>]` | Regenera los tipos desde el OpenAPI del backend                |
 
-> En Windows, las pruebas se lanzan con `scripts/vitest.mjs`. Si la terminal abre la carpeta como `c:\…` en minúscula (así lo hace VS Code), Vitest 5 carga su módulo dos veces y falla. El script normaliza la ruta antes de lanzarlo.
+> En Windows, Vite y Vitest se lanzan con `scripts/ejecutar.mjs`. Si la terminal abre la carpeta como `c:\…` en minúscula (así lo hace VS Code), ambos cargan algunos módulos dos veces: React queda duplicado (pantalla en blanco con «Invalid hook call») y las pruebas fallan. El script normaliza la ruta antes de lanzarlos.
 
 ## Cadena de suministro
 
