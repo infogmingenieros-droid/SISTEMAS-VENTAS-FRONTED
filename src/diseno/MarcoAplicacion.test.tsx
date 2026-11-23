@@ -46,11 +46,13 @@ describe("Marco de la aplicación", () => {
 
   it("muestra la vista en preparación de las entregas siguientes", async () => {
     servidor.use(...manejadoresSesion(perfilDe("CONTABILIDAD")));
-    renderizarApp("/detracciones/extracto");
+    renderizarApp("/cobranzas/conciliacion");
 
-    expect(await screen.findByRole("heading", { name: "Extracto del BN" })).toBeInTheDocument();
-    expect(screen.getByText(/etapa 10d de la Fase 10/)).toBeInTheDocument();
-    expect(screen.getByText("Detracciones ›", { exact: false })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Conciliación bancaria" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/etapa 10e de la Fase 10/)).toBeInTheDocument();
+    expect(screen.getByText("Cobranzas ›", { exact: false })).toBeInTheDocument();
   });
 
   it("una dirección desconocida muestra la página no encontrada", async () => {
