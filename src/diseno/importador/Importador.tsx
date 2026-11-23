@@ -25,6 +25,8 @@ export interface CampoImportacion {
   obligatorio: boolean;
   /** Fragmentos de encabezado (simplificados) que identifican la columna. */
   sinonimos: readonly string[];
+  /** Solo valores mayores que cero (los cargos de un estado de cuenta no son abonos). */
+  positivo?: boolean;
 }
 
 export type ValoresImportados = Record<string, string | null>;
@@ -104,6 +106,8 @@ export function revisar(
         errores.push(`${campo.etiqueta} no válido («${crudo}»)`);
       } else if (campo.obligatorio && valor === null) {
         errores.push(`Falta ${campo.etiqueta.toLowerCase()}`);
+      } else if (campo.positivo && valor !== null && !(Number(valor) > 0)) {
+        errores.push(`${campo.etiqueta}: es un cargo o está en cero (solo se importan abonos)`);
       }
       valores[campo.clave] = valor;
     }

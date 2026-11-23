@@ -103,6 +103,44 @@ const VISTAS_IMPLEMENTADAS: RouteObject[] = [
       ...vista(async () => (await import("@/modulos/detracciones/PaginaExtracto")).PaginaExtracto),
     },
   ]),
+  modulo("/cobranzas/facturas", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/cobranzas/PaginaFacturasCobro")).PaginaFacturasCobro,
+      ),
+    },
+    {
+      path: ":idComprobante",
+      ...vista(
+        async () => (await import("@/modulos/cobranzas/PaginaFacturaCobro")).PaginaFacturaCobro,
+      ),
+    },
+  ]),
+  modulo("/cobranzas/depositos", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/cobranzas/PaginaDepositos")).PaginaDepositos),
+    },
+    {
+      path: ":idDeposito",
+      ...vista(async () => (await import("@/modulos/cobranzas/PaginaDeposito")).PaginaDeposito),
+    },
+  ]),
+  modulo("/cobranzas/ajustes", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/cobranzas/PaginaAjustes")).PaginaAjustes),
+    },
+  ]),
+  modulo("/cobranzas/conciliacion", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/cobranzas/PaginaConciliacion")).PaginaConciliacion,
+      ),
+    },
+  ]),
   modulo("/cuentas", [
     {
       index: true,

@@ -138,7 +138,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconCash,
         permisos: ["cobranzas:leer"],
         descripcion: "Saldo único de cada factura y su estado de cobranza.",
-        entrega: "10e",
       },
       {
         etiqueta: "Depósitos",
@@ -146,7 +145,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconCoins,
         permisos: ["cobranzas:leer"],
         descripcion: "Depósitos bancarios y su aplicación a facturas.",
-        entrega: "10e",
       },
       {
         etiqueta: "Ajustes de saldo",
@@ -154,7 +152,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconAdjustmentsDollar,
         permisos: ["cobranzas:leer"],
         descripcion: "Redondeos y diferencias con aprobación de Contabilidad o Gerencia.",
-        entrega: "10e",
       },
       {
         etiqueta: "Conciliación bancaria",
@@ -162,7 +159,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconArrowsExchange,
         permisos: ["cobranzas:leer"],
         descripcion: "Estados de cuenta del BCP y del BBVA frente a los depósitos.",
-        entrega: "10e",
       },
     ],
   },

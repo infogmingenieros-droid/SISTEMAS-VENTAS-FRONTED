@@ -111,6 +111,7 @@ export const CAMPOS_EXTRACTO_BN: readonly CampoImportacion[] = [
     etiqueta: "Monto",
     tipo: "monto",
     obligatorio: true,
+    positivo: true,
     sinonimos: ["monto del deposito", "importe", "monto"],
   },
   {
