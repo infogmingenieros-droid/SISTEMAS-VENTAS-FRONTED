@@ -44,15 +44,6 @@ describe("Marco de la aplicación", () => {
     expect(await screen.findByText("No tiene acceso a esta opción")).toBeInTheDocument();
   });
 
-  it("muestra la vista en preparación de las entregas siguientes", async () => {
-    servidor.use(...manejadoresSesion(perfilDe("CONTABILIDAD")));
-    renderizarApp("/reportes/estado-de-cuenta");
-
-    expect(await screen.findByRole("heading", { name: "Estado de cuenta" })).toBeInTheDocument();
-    expect(screen.getByText(/etapa 10f de la Fase 10/)).toBeInTheDocument();
-    expect(screen.getByText("Reportes ›", { exact: false })).toBeInTheDocument();
-  });
-
   it("una dirección desconocida muestra la página no encontrada", async () => {
     servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
     renderizarApp("/no-existe");

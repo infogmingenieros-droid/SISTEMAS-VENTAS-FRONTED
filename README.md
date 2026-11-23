@@ -12,10 +12,10 @@ La Fase 10 se entrega en etapas, cada una en su PR hacia `dev`:
 | 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | Fusionada   |
 | 10c   | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13)                                                   | Fusionada   |
 | 10d   | Detracciones: constancias, vencimientos e importación y conciliación del extracto del Banco de la Nación                                | Fusionada   |
-| 10e   | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA                                             | En revisión |
-| 10f   | Reportes (Excel/PDF) y consulta de auditoría                                                                                            | Pendiente   |
+| 10e   | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA                                             | Fusionada   |
+| 10f   | Reportes (Excel/PDF) y consulta de auditoría                                                                                            | En revisión |
 
-Las opciones de las etapas pendientes ya figuran en el menú, con sus permisos, y muestran una vista «en preparación».
+Con la 10f quedan cubiertos todos los flujos del menú. Cada opción se muestra solo a los roles que tienen su permiso, y los reportes se descargan en Excel o PDF con la sesión del usuario.
 
 ## Tecnología
 

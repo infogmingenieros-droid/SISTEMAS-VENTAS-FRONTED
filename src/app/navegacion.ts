@@ -23,9 +23,6 @@ import {
 } from "@tabler/icons-react";
 import type { Permiso, Permisos } from "@/sesion/permisos";
 
-/** Entregas de la Fase 10 que aún no implementan la vista (se muestra «en preparación»). */
-export type EntregaPendiente = "10b" | "10c" | "10d" | "10e" | "10f";
-
 export interface ItemMenu {
   etiqueta: string;
   ruta: string;
@@ -33,7 +30,6 @@ export interface ItemMenu {
   /** Basta con tener UNO de estos permisos. Vacío: cualquier usuario autenticado. */
   permisos: readonly Permiso[];
   descripcion: string;
-  entrega?: EntregaPendiente;
 }
 
 export interface SeccionMenu {
@@ -171,7 +167,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconReportMoney,
         permisos: ["reportes:leer"],
         descripcion: "Cartera con antigüedad de deuda a una fecha de corte.",
-        entrega: "10f",
       },
       {
         etiqueta: "Estado de cuenta",
@@ -179,7 +174,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconFileSpreadsheet,
         permisos: ["reportes:leer"],
         descripcion: "Cargos y abonos de un cliente en un periodo.",
-        entrega: "10f",
       },
       {
         etiqueta: "Experiencia",
@@ -187,7 +181,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconCertificate,
         permisos: ["reportes:gerenciales"],
         descripcion: "Anexo de experiencia para licitaciones (Ley 32069).",
-        entrega: "10f",
       },
       {
         etiqueta: "Resumen gerencial",
@@ -195,7 +188,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconChartBar,
         permisos: ["reportes:gerenciales"],
         descripcion: "Facturación, cobranza y cartera del año.",
-        entrega: "10f",
       },
     ],
   },
@@ -208,7 +200,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconHistory,
         permisos: ["auditoria:leer"],
         descripcion: "Quién hizo qué y cuándo, con los valores antes y después.",
-        entrega: "10f",
       },
       {
         etiqueta: "Usuarios y roles",
