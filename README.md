@@ -6,14 +6,14 @@ Frontend del **Sistema de Ventas de GM Ingenieros y Consultores S.A.C.** (RUC 20
 
 La Fase 10 se entrega en etapas, cada una en su PR hacia `dev`:
 
-| Etapa | Alcance                                                                                                                                 | Estado      |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| 10a   | Fundaciones: proyecto, identidad visual, sesión con cola de renovación entre pestañas, menú por permisos, tablero de inicio por rol, CI | Fusionada   |
-| 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | Fusionada   |
-| 10c   | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13)                                                   | Fusionada   |
-| 10d   | Detracciones: constancias, vencimientos e importación y conciliación del extracto del Banco de la Nación                                | Fusionada   |
-| 10e   | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA                                             | Fusionada   |
-| 10f   | Reportes (Excel/PDF) y consulta de auditoría                                                                                            | En revisión |
+| Etapa | Alcance                                                                                                                                 | Estado    |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 10a   | Fundaciones: proyecto, identidad visual, sesión con cola de renovación entre pestañas, menú por permisos, tablero de inicio por rol, CI | Fusionada |
+| 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | Fusionada |
+| 10c   | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13)                                                   | Fusionada |
+| 10d   | Detracciones: constancias, vencimientos e importación y conciliación del extracto del Banco de la Nación                                | Fusionada |
+| 10e   | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA                                             | Fusionada |
+| 10f   | Reportes (Excel/PDF) y consulta de auditoría                                                                                            | Fusionada |
 
 Con la 10f quedan cubiertos todos los flujos del menú. Cada opción se muestra solo a los roles que tienen su permiso, y los reportes se descargan en Excel o PDF con la sesión del usuario.
 
