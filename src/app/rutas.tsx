@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { Outlet, type RouteObject } from "react-router";
 import { ITEMS_MENU } from "@/app/navegacion";
 import { MarcoAplicacion } from "@/diseno/MarcoAplicacion";
@@ -6,17 +7,92 @@ import { ErrorDeRuta } from "@/modulos/sistema/ErrorDeRuta";
 import { NoEncontrada } from "@/modulos/sistema/NoEncontrada";
 import { RequierePermiso, RutaPrivada } from "@/sesion/guardas";
 
+/** Vista cargada bajo demanda (división de código por pantalla). */
+function vista(cargar: () => Promise<ComponentType>): Pick<RouteObject, "lazy"> {
+  return { lazy: async () => ({ Component: await cargar() }) };
+}
+
 /**
- * Rutas de la aplicación. Cada vista se carga bajo demanda (división de código) y las
- * opciones del menú heredan sus permisos de `navegacion.ts`.
+ * Módulo del menú: sus rutas heredan los permisos de la opción en `navegacion.ts`, así una
+ * vista de detalle no puede abrirse sin el permiso de su listado.
  */
+function modulo(ruta: string, hijas: RouteObject[]): RouteObject {
+  const item = ITEMS_MENU.find((i) => i.ruta === ruta);
+  if (item === undefined) {
+    throw new Error(`La ruta ${ruta} no está en el menú.`);
+  }
+  return {
+    path: ruta.slice(1),
+    element: (
+      <RequierePermiso permisos={item.permisos}>
+        <Outlet />
+      </RequierePermiso>
+    ),
+    children: hijas,
+  };
+}
+
+const VISTAS_IMPLEMENTADAS: RouteObject[] = [
+  modulo("/clientes", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/clientes/PaginaClientes")).PaginaClientes),
+    },
+    {
+      path: ":idCliente",
+      ...vista(async () => (await import("@/modulos/clientes/PaginaCliente")).PaginaCliente),
+    },
+  ]),
+  modulo("/proyectos", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/proyectos/PaginaProyectos")).PaginaProyectos),
+    },
+    {
+      path: ":idProyecto",
+      ...vista(async () => (await import("@/modulos/proyectos/PaginaProyecto")).PaginaProyecto),
+    },
+  ]),
+  modulo("/catalogo", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/catalogo/PaginaCatalogo")).PaginaCatalogo),
+    },
+  ]),
+  modulo("/cuentas", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/cuentas/PaginaCuentas")).PaginaCuentas),
+    },
+  ]),
+  modulo("/administracion/usuarios", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/administracion/PaginaUsuarios")).PaginaUsuarios,
+      ),
+    },
+    {
+      path: ":idUsuario",
+      ...vista(async () => (await import("@/modulos/administracion/PaginaUsuario")).PaginaUsuario),
+    },
+  ]),
+  modulo("/administracion/parametros", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/administracion/PaginaParametros")).PaginaParametros,
+      ),
+    },
+  ]),
+];
+
+/** Rutas de la aplicación. Las opciones de etapas pendientes muestran «en preparación». */
 export const rutas: RouteObject[] = [
   {
     path: "/ingresar",
     ErrorBoundary: ErrorDeRuta,
-    lazy: async () => ({
-      Component: (await import("@/modulos/autenticacion/PaginaIngreso")).PaginaIngreso,
-    }),
+    ...vista(async () => (await import("@/modulos/autenticacion/PaginaIngreso")).PaginaIngreso),
   },
   {
     path: "/cambiar-clave",
@@ -29,9 +105,9 @@ export const rutas: RouteObject[] = [
     children: [
       {
         index: true,
-        lazy: async () => ({
-          Component: (await import("@/modulos/autenticacion/PaginaCambioClave")).PaginaCambioClave,
-        }),
+        ...vista(
+          async () => (await import("@/modulos/autenticacion/PaginaCambioClave")).PaginaCambioClave,
+        ),
       },
     ],
   },
@@ -50,18 +126,12 @@ export const rutas: RouteObject[] = [
         children: [
           {
             index: true,
-            lazy: async () => ({
-              Component: (await import("@/modulos/inicio/PaginaInicio")).PaginaInicio,
-            }),
+            ...vista(async () => (await import("@/modulos/inicio/PaginaInicio")).PaginaInicio),
           },
-          ...ITEMS_MENU.filter((item) => item.entrega !== undefined).map((item) => ({
-            path: item.ruta.slice(1),
-            element: (
-              <RequierePermiso permisos={item.permisos}>
-                <EnPreparacion item={item} />
-              </RequierePermiso>
-            ),
-          })),
+          ...VISTAS_IMPLEMENTADAS,
+          ...ITEMS_MENU.filter((item) => item.entrega !== undefined).map((item) =>
+            modulo(item.ruta, [{ index: true, element: <EnPreparacion item={item} /> }]),
+          ),
           { path: "*", element: <NoEncontrada /> },
         ],
       },

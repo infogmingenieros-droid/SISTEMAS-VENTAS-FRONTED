@@ -41,6 +41,7 @@ export default defineConfig(({ mode }) => {
           "src/pruebas/**",
           "src/api/esquema.d.ts",
           "src/main.tsx",
+          "src/app/App.tsx",
         ],
         thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
       },

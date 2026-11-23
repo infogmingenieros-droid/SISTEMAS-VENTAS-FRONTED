@@ -1,0 +1,36 @@
+import { queryOptions } from "@tanstack/react-query";
+import { api, resultado } from "@/api/cliente";
+
+/** Datos de referencia que cambian poco (catálogos): se reutilizan en toda la aplicación. */
+export const consultasReferencia = {
+  lineasServicio: (incluirInactivos = false) =>
+    queryOptions({
+      queryKey: ["catalogo", "lineas", { incluirInactivos }],
+      queryFn: ({ signal }) =>
+        resultado(
+          api.GET("/api/v1/catalogo/lineas-servicio", {
+            params: { query: { incluir_inactivos: incluirInactivos } },
+            signal,
+          }),
+        ),
+      staleTime: 5 * 60_000,
+    }),
+  bancos: () =>
+    queryOptions({
+      queryKey: ["referencias", "bancos"],
+      queryFn: ({ signal }) => resultado(api.GET("/api/v1/bancos", { signal })),
+      staleTime: Number.POSITIVE_INFINITY,
+    }),
+  roles: () =>
+    queryOptions({
+      queryKey: ["roles"],
+      queryFn: ({ signal }) => resultado(api.GET("/api/v1/roles", { signal })),
+      staleTime: 5 * 60_000,
+    }),
+  permisos: () =>
+    queryOptions({
+      queryKey: ["permisos"],
+      queryFn: ({ signal }) => resultado(api.GET("/api/v1/permisos", { signal })),
+      staleTime: Number.POSITIVE_INFINITY,
+    }),
+};
