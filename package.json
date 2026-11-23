@@ -8,15 +8,15 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
+    "dev": "node scripts/ejecutar.mjs vite",
+    "build": "tsc -b && node scripts/ejecutar.mjs vite build",
+    "preview": "node scripts/ejecutar.mjs vite preview",
     "typecheck": "tsc -b",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "node scripts/vitest.mjs run",
-    "test:watch": "node scripts/vitest.mjs",
-    "coverage": "node scripts/vitest.mjs run --coverage",
+    "test": "node scripts/ejecutar.mjs vitest run",
+    "test:watch": "node scripts/ejecutar.mjs vitest",
+    "coverage": "node scripts/ejecutar.mjs vitest run --coverage",
     "api:tipos": "node scripts/generar-tipos-api.mjs"
   },
   "dependencies": {
