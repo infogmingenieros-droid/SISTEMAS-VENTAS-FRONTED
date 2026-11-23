@@ -4,6 +4,7 @@ import { ITEMS_MENU } from "@/app/navegacion";
 import { MarcoAplicacion } from "@/diseno/MarcoAplicacion";
 import { ErrorDeRuta } from "@/modulos/sistema/ErrorDeRuta";
 import { NoEncontrada } from "@/modulos/sistema/NoEncontrada";
+import { PantallaCarga } from "@/modulos/sistema/PantallaCarga";
 import { RequierePermiso, RutaPrivada } from "@/sesion/guardas";
 
 /** Vista cargada bajo demanda (división de código por pantalla). */
@@ -208,15 +209,20 @@ const VISTAS_IMPLEMENTADAS: RouteObject[] = [
   ]),
 ];
 
-/** Rutas de la aplicación. */
+/**
+ * Rutas de la aplicación. HydrateFallback es la pantalla de la primera carga, mientras llega el
+ * código de la vista pedida (sin ella, React Router deja la página en blanco).
+ */
 export const rutas: RouteObject[] = [
   {
     path: "/ingresar",
+    HydrateFallback: PantallaCarga,
     ErrorBoundary: ErrorDeRuta,
     ...vista(async () => (await import("@/modulos/autenticacion/PaginaIngreso")).PaginaIngreso),
   },
   {
     path: "/cambiar-clave",
+    HydrateFallback: PantallaCarga,
     ErrorBoundary: ErrorDeRuta,
     element: (
       <RutaPrivada exigirClaveVigente={false}>
@@ -234,6 +240,7 @@ export const rutas: RouteObject[] = [
   },
   {
     path: "/",
+    HydrateFallback: PantallaCarga,
     element: (
       <RutaPrivada>
         <MarcoAplicacion>

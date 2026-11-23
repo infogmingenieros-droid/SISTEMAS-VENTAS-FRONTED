@@ -21,7 +21,8 @@ export function Pagina({
         <div>
           <Title order={2}>{titulo}</Title>
           {descripcion && (
-            <Text c="dimmed" size="sm" mt={4}>
+            // div: la descripción puede traer insignias o grupos, que no caben en un <p>.
+            <Text c="dimmed" size="sm" mt={4} component="div">
               {descripcion}
             </Text>
           )}

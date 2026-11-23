@@ -26,7 +26,15 @@ export function Indicador({
           <Icono size={20} stroke={1.7} />
         </ThemeIcon>
       </Group>
-      <Text fz={26} fw={700} ff="heading" mt={6} style={{ fontVariantNumeric: "tabular-nums" }}>
+      {/* div: el valor puede traer varias líneas (una cifra por moneda). */}
+      <Text
+        component="div"
+        fz={26}
+        fw={700}
+        ff="heading"
+        mt={6}
+        style={{ fontVariantNumeric: "tabular-nums" }}
+      >
         {valor}
       </Text>
       {detalle && (
