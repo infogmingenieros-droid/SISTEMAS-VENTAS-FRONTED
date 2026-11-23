@@ -6,27 +6,27 @@ Frontend del **Sistema de Ventas de GM Ingenieros y Consultores S.A.C.** (RUC 20
 
 La Fase 10 se entrega en etapas, cada una en su PR hacia `dev`:
 
-| Etapa | Alcance | Estado |
-|---|---|---|
-| 10a | Fundaciones: proyecto, identidad visual, sesión con cola de renovación entre pestañas, menú por permisos, tablero de inicio por rol, CI | En revisión |
-| 10b | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros | Pendiente |
-| 10c | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13) | Pendiente |
-| 10d | Detracciones: constancias, vencimientos e importación y conciliación del extracto del Banco de la Nación | Pendiente |
-| 10e | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA | Pendiente |
-| 10f | Reportes (Excel/PDF) y consulta de auditoría | Pendiente |
+| Etapa | Alcance                                                                                                                                 | Estado      |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| 10a   | Fundaciones: proyecto, identidad visual, sesión con cola de renovación entre pestañas, menú por permisos, tablero de inicio por rol, CI | En revisión |
+| 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | Pendiente   |
+| 10c   | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13)                                                   | Pendiente   |
+| 10d   | Detracciones: constancias, vencimientos e importación y conciliación del extracto del Banco de la Nación                                | Pendiente   |
+| 10e   | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA                                             | Pendiente   |
+| 10f   | Reportes (Excel/PDF) y consulta de auditoría                                                                                            | Pendiente   |
 
 Las opciones de las etapas pendientes ya figuran en el menú, con sus permisos, y muestran una vista «en preparación».
 
 ## Tecnología
 
-| Área | Elección |
-|---|---|
-| Base | React 19, TypeScript 5.9 (estricto), Vite 8 |
-| Interfaz | Mantine 9 (componentes, formularios, fechas, notificaciones y gráficos sobre Recharts), Tabler Icons |
-| Datos del servidor | TanStack Query 5 y cliente tipado `openapi-fetch` generado desde el OpenAPI del backend |
-| Navegación | React Router 8 (rutas de datos, cada vista se carga bajo demanda) |
-| Validación | Zod 4 con el `schemaResolver` de Mantine |
-| Calidad | Biome 2 (lint y formato), Vitest 5, Testing Library y MSW 3 (backend simulado) |
+| Área               | Elección                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| Base               | React 19, TypeScript 5.9 (estricto), Vite 8                                                          |
+| Interfaz           | Mantine 9 (componentes, formularios, fechas, notificaciones y gráficos sobre Recharts), Tabler Icons |
+| Datos del servidor | TanStack Query 5 y cliente tipado `openapi-fetch` generado desde el OpenAPI del backend              |
+| Navegación         | React Router 8 (rutas de datos, cada vista se carga bajo demanda)                                    |
+| Validación         | Zod 4 con el `schemaResolver` de Mantine                                                             |
+| Calidad            | Biome 2 (lint y formato), Vitest 5, Testing Library y MSW 3 (backend simulado)                       |
 
 ## Arquitectura
 
@@ -74,15 +74,15 @@ npm run dev       # http://localhost:5173
 
 En desarrollo, Vite reenvía `/api` al backend (proxy), así que navegador, frontend y API comparten origen y la cookie de refresco funciona sin CORS. El `CORS_ORIGENES` por defecto del backend ya incluye `http://localhost:5173`. Para apuntar a otro backend, copie `.env.example` a `.env.local` y ajuste `API_DESTINO`.
 
-| Script | Uso |
-|---|---|
-| `npm run dev` | Servidor de desarrollo |
-| `npm run build` | Tipos + compilación de producción en `dist/` |
-| `npm run lint` / `npm run format` | Biome: revisar / corregir |
-| `npm run typecheck` | TypeScript estricto |
-| `npm test` / `npm run test:watch` | Pruebas (Vitest) |
-| `npm run coverage` | Pruebas con cobertura (mínimos: 80 % de líneas, 75 % de ramas) |
-| `npm run api:tipos [-- <ruta-o-url>]` | Regenera los tipos desde el OpenAPI del backend |
+| Script                                | Uso                                                            |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `npm run dev`                         | Servidor de desarrollo                                         |
+| `npm run build`                       | Tipos + compilación de producción en `dist/`                   |
+| `npm run lint` / `npm run format`     | Biome: revisar / corregir                                      |
+| `npm run typecheck`                   | TypeScript estricto                                            |
+| `npm test` / `npm run test:watch`     | Pruebas (Vitest)                                               |
+| `npm run coverage`                    | Pruebas con cobertura (mínimos: 80 % de líneas, 75 % de ramas) |
+| `npm run api:tipos [-- <ruta-o-url>]` | Regenera los tipos desde el OpenAPI del backend                |
 
 > En Windows, las pruebas se lanzan con `scripts/vitest.mjs`. Si la terminal abre la carpeta como `c:\…` en minúscula (así lo hace VS Code), Vitest 5 carga su módulo dos veces y falla. El script normaliza la ruta antes de lanzarlo.
 
