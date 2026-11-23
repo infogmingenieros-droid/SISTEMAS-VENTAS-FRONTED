@@ -1,0 +1,84 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it } from "vitest";
+import { perfilDe } from "@/pruebas/datos";
+import { renderizarApp } from "@/pruebas/renderizar";
+import { manejadoresSesion, problema, servidor } from "@/pruebas/servidor";
+
+const cartera = { corte: "2026-11-23", clientes: [], facturas: [], totales: [] };
+
+async function opcionesDelMenu() {
+  const menu = await screen.findByRole("navigation", { name: "Menú principal" });
+  return within(menu)
+    .getAllByRole("link")
+    .map((enlace) => enlace.textContent);
+}
+
+describe("Marco de la aplicación", () => {
+  it("el Practicante solo ve las opciones que se le concedieron", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
+    renderizarApp("/");
+
+    expect(await opcionesDelMenu()).toEqual(["Inicio", "Clientes", "Catálogo de servicios"]);
+  });
+
+  it("Contabilidad ve facturación, detracciones y cobranzas, pero no la administración", async () => {
+    servidor.use(
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+      http.get("*/api/v1/reportes/cuentas-por-cobrar", () => HttpResponse.json(cartera)),
+      http.get("*/api/v1/detracciones/resumen", () => problema(503, "BASE_DATOS_NO_DISPONIBLE")),
+    );
+    renderizarApp("/");
+
+    const opciones = await opcionesDelMenu();
+    expect(opciones).toContain("Extracto del BN");
+    expect(opciones).toContain("Conciliación bancaria");
+    expect(opciones).not.toContain("Usuarios y roles");
+    expect(opciones).not.toContain("Resumen gerencial");
+  });
+
+  it("una opción sin permiso no se abre aunque se escriba la dirección", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("VENTAS")));
+    renderizarApp("/auditoria");
+
+    expect(await screen.findByText("No tiene acceso a esta opción")).toBeInTheDocument();
+  });
+
+  it("muestra la vista en preparación de las entregas siguientes", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("CONTABILIDAD")));
+    renderizarApp("/detracciones/extracto");
+
+    expect(await screen.findByRole("heading", { name: "Extracto del BN" })).toBeInTheDocument();
+    expect(screen.getByText(/etapa 10d de la Fase 10/)).toBeInTheDocument();
+    expect(screen.getByText("Detracciones ›", { exact: false })).toBeInTheDocument();
+  });
+
+  it("una dirección desconocida muestra la página no encontrada", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
+    renderizarApp("/no-existe");
+
+    expect(await screen.findByText("Página no encontrada")).toBeInTheDocument();
+  });
+
+  it("cerrar sesión vuelve al ingreso con el aviso", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
+    const { usuario, enrutador } = renderizarApp("/");
+
+    await usuario.click(await screen.findByRole("button", { name: /Menú de María/ }));
+    await usuario.click(await screen.findByRole("menuitem", { name: "Cerrar sesión" }));
+
+    expect(await screen.findByText("Cerró su sesión correctamente.")).toBeInTheDocument();
+    expect(enrutador.state.location.pathname).toBe("/ingresar");
+  });
+
+  it("colapsa el menú lateral y recuerda la preferencia", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
+    const { usuario } = renderizarApp("/");
+
+    await usuario.click(await screen.findByRole("button", { name: "Colapsar menú" }));
+
+    await waitFor(() =>
+      expect(window.localStorage.getItem("gm-ventas:menu-colapsado")).toBe("true"),
+    );
+  });
+});
