@@ -9,8 +9,8 @@ La Fase 10 se entrega en etapas, cada una en su PR hacia `dev`:
 | Etapa | Alcance                                                                                                                                 | Estado      |
 | ----- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | 10a   | Fundaciones: proyecto, identidad visual, sesión con cola de renovación entre pestañas, menú por permisos, tablero de inicio por rol, CI | Fusionada   |
-| 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | En revisión |
-| 10c   | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13)                                                   | Pendiente   |
+| 10b   | Maestros y administración: clientes, proyectos, contratos y adendas, catálogo, cuentas de GM, usuarios, roles y parámetros              | Fusionada   |
+| 10c   | Facturación: borradores, emisión, comprobantes y notas de crédito (incluida la NC 13)                                                   | En revisión |
 | 10d   | Detracciones: constancias, vencimientos e importación y conciliación del extracto del Banco de la Nación                                | Pendiente   |
 | 10e   | Cobranzas: depósitos, aplicación a facturas, ajustes con aprobación y conciliación BCP/BBVA                                             | Pendiente   |
 | 10f   | Reportes (Excel/PDF) y consulta de auditoría                                                                                            | Pendiente   |

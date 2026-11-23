@@ -100,7 +100,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconFilePencil,
         permisos: ["comprobantes:leer"],
         descripcion: "Preparación y emisión de facturas y notas de crédito.",
-        entrega: "10c",
       },
       {
         etiqueta: "Comprobantes",
@@ -108,7 +107,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconFileInvoice,
         permisos: ["comprobantes:leer"],
         descripcion: "Facturas y notas de crédito emitidas y su seguimiento.",
-        entrega: "10c",
       },
     ],
   },

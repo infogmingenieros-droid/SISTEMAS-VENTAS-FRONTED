@@ -59,6 +59,36 @@ const VISTAS_IMPLEMENTADAS: RouteObject[] = [
       ...vista(async () => (await import("@/modulos/catalogo/PaginaCatalogo")).PaginaCatalogo),
     },
   ]),
+  modulo("/borradores", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/facturacion/PaginaBorradores")).PaginaBorradores,
+      ),
+    },
+    {
+      path: "nuevo",
+      ...vista(async () => (await import("@/modulos/facturacion/PaginaBorrador")).PaginaBorrador),
+    },
+    {
+      path: ":idBorrador",
+      ...vista(async () => (await import("@/modulos/facturacion/PaginaBorrador")).PaginaBorrador),
+    },
+  ]),
+  modulo("/comprobantes", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/facturacion/PaginaComprobantes")).PaginaComprobantes,
+      ),
+    },
+    {
+      path: ":idComprobante",
+      ...vista(
+        async () => (await import("@/modulos/facturacion/PaginaComprobante")).PaginaComprobante,
+      ),
+    },
+  ]),
   modulo("/cuentas", [
     {
       index: true,
