@@ -89,6 +89,20 @@ const VISTAS_IMPLEMENTADAS: RouteObject[] = [
       ),
     },
   ]),
+  modulo("/detracciones", [
+    {
+      index: true,
+      ...vista(
+        async () => (await import("@/modulos/detracciones/PaginaDetracciones")).PaginaDetracciones,
+      ),
+    },
+  ]),
+  modulo("/detracciones/extracto", [
+    {
+      index: true,
+      ...vista(async () => (await import("@/modulos/detracciones/PaginaExtracto")).PaginaExtracto),
+    },
+  ]),
   modulo("/cuentas", [
     {
       index: true,

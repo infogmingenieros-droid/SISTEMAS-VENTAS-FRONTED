@@ -119,7 +119,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconReceiptTax,
         permisos: ["detracciones:leer"],
         descripcion: "Constancias, vencimientos y autodetracciones.",
-        entrega: "10d",
       },
       {
         etiqueta: "Extracto del BN",
@@ -127,7 +126,6 @@ export const MENU: readonly SeccionMenu[] = [
         icono: IconFileImport,
         permisos: ["detracciones:leer"],
         descripcion: "Importación y conciliación del extracto del Banco de la Nación.",
-        entrega: "10d",
       },
     ],
   },
