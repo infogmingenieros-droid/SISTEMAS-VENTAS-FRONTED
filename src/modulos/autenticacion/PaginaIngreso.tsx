@@ -3,6 +3,7 @@ import {
   Anchor,
   Box,
   Button,
+  Group,
   List,
   Modal,
   PasswordInput,
@@ -56,7 +57,15 @@ const MENSAJES_CIERRE: Record<MotivoCierre, { color: string; texto: string }> = 
 /** Sistema interno: no hay autorregistro ni recuperación por correo; lo gestiona el administrador. */
 function DialogoAyuda({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
   return (
-    <Modal opened={abierto} onClose={alCerrar} title="¿Problemas para ingresar?" size="sm" centered>
+    <Modal
+      opened={abierto}
+      onClose={alCerrar}
+      title="¿Problemas para ingresar?"
+      size="sm"
+      radius="md"
+      centered
+      styles={{ title: { fontWeight: 600 } }}
+    >
       <Stack gap="sm">
         <Text size="sm">
           El Sistema de Ventas es de uso interno de GM Ingenieros y Consultores. Las cuentas y las
@@ -64,20 +73,20 @@ function DialogoAyuda({ abierto, alCerrar }: { abierto: boolean; alCerrar: () =>
         </Text>
         <List size="sm" spacing={6}>
           <List.Item>
-            <b>¿Olvidó su contraseña?</b> El administrador la restablece y le entrega una temporal,
-            que deberá cambiar al ingresar.
+            <b>¿Olvidó su contraseña?</b> Solicite al administrador que la restablezca.
           </List.Item>
           <List.Item>
-            <b>¿Su usuario está bloqueado?</b> Tras varios intentos fallidos se bloquea unos
-            minutos; el administrador también puede desbloquearlo.
+            <b>¿No puede acceder?</b> Comuníquese con el administrador.
           </List.Item>
           <List.Item>
-            <b>¿Aún no tiene cuenta?</b> Pídala al administrador indicando su área.
+            <b>¿Necesita una cuenta?</b> Pídala al administrador indicando su área.
           </List.Item>
         </List>
-        <Button variant="default" onClick={alCerrar} mt="xs">
-          Entendido
-        </Button>
+        <Group justify="flex-end" mt="xs">
+          <Button variant="light" onClick={alCerrar}>
+            Entendido
+          </Button>
+        </Group>
       </Stack>
     </Modal>
   );
@@ -192,7 +201,7 @@ export function PaginaIngreso() {
             <Stack gap="md">
               <TextInput
                 label="Usuario"
-                placeholder="ej. jperez"
+                placeholder="Ingrese su usuario"
                 size="md"
                 radius="md"
                 autoComplete="username"
@@ -233,11 +242,17 @@ export function PaginaIngreso() {
             </Stack>
           </form>
 
-          <Anchor component="button" type="button" size="sm" onClick={abrirAyuda} ta="center">
+          <Anchor
+            component="button"
+            type="button"
+            size="sm"
+            onClick={abrirAyuda}
+            className={clases.ayuda}
+          >
             ¿Problemas para ingresar?
           </Anchor>
         </div>
-        <Text size="xs" c="dimmed" ta="center" className={clases.pie}>
+        <Text size="xs" c="dimmed" className={clases.pie}>
           © {new Date().getFullYear()} GM Ingenieros y Consultores S.A.C. · RUC 20555841095
         </Text>
       </main>

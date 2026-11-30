@@ -17,10 +17,15 @@
 }
 
 /*
- * Fotos de campo de GM en fundido continuo, sin JavaScript. Ciclo de 32 s para 4 fotos:
- * cada una aparece en 1.6 s (0–5 %), se mantiene y se desvanece en 1.6 s (25–30 %). Los
- * retrasos (indice × 8 s − 1.6 s, en el componente) encadenan cada aparición con la salida de
- * la anterior; el retraso negativo de la primera hace que se vea desde el primer instante.
+ * Fotos de campo de GM en fundido continuo, sin JavaScript. Ciclo de 32 s para 4 fotos,
+ * retraso de cada una = indice × 8 s − 1.6 s (en el componente):
+ * - aparece en 1.6 s (0–5 %) ENCIMA de la anterior, que sigue opaca debajo;
+ * - se mantiene hasta que la siguiente terminó de aparecer (30 %) y recién entonces se
+ *   desvanece (30–35 %). Nunca hay dos fotos a medio fundido a la vez, así que el fondo
+ *   no se oscurece ni «parpadea», tampoco al volver de la última a la primera;
+ * - fuera de su turno queda en opacity: 0 (estado base y 35–100 %); con retraso positivo,
+ *   antes de empezar usa el estado base (animation-fill-mode: none), es decir, invisible.
+ * El retraso negativo de la primera hace que se vea completa desde el primer instante.
  */
 .galeria {
   position: relative;
@@ -46,10 +51,10 @@
   5% {
     opacity: 1;
   }
-  25% {
+  30% {
     opacity: 1;
   }
-  30% {
+  35% {
     opacity: 0;
     transform: scale(1);
   }
@@ -69,15 +74,22 @@
   }
 }
 
-/* Degradado solo en la parte inferior: la foto se ve limpia arriba y el texto se lee abajo. */
+/*
+ * Degradado solo en la parte inferior: la foto se ve limpia arriba y el texto se lee abajo.
+ * El texto empieza hacia el 74 % de la altura en una pantalla de 900 px y hacia el 60 % en
+ * una de 600 px; ahí el velo ya cubre el 89 % y el 74 %. Aun sobre una zona blanca de la foto
+ * (cascos, chalecos), el texto blanco queda con contraste ≈ 13:1 y ≥ 7.5:1 respectivamente:
+ * nivel AAA de WCAG (7:1). Las paradas intermedias evitan que se note una banda.
+ */
 .velo {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(17, 25, 35, 0) 40%,
-    rgba(17, 25, 35, 0.55) 65%,
-    rgba(17, 25, 35, 0.94) 100%
+    rgba(14, 21, 30, 0) 25%,
+    rgba(14, 21, 30, 0.5) 45%,
+    rgba(14, 21, 30, 0.88) 70%,
+    rgba(14, 21, 30, 0.97) 100%
   );
 }
 
@@ -89,14 +101,22 @@
   color: #fff;
 }
 
+/*
+ * Titular: el tamaño sigue el ancho de la ventana (2.2vw, entre 26 y 34 px) y el ancho máximo
+ * deja caber la frase en DOS líneas en pantallas de 1280 px o más. `text-wrap: balance`
+ * reparte las palabras en líneas de longitud similar en cualquier ancho, así que «clientes»
+ * nunca queda sola en una línea (Chrome/Edge 114+, Firefox 121+, Safari 17.5+; en otros
+ * navegadores el texto simplemente se corta como antes).
+ */
 .lema {
-  max-width: 600px;
+  max-width: 700px;
   color: #fff;
-  font-size: clamp(28px, 2.6vw, 38px);
+  font-size: clamp(26px, 2.2vw, 34px);
   font-weight: 600;
-  line-height: 1.18;
+  line-height: 1.2;
   letter-spacing: -0.015em;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
+  text-wrap: balance;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.3);
 }
 
 .acento {
@@ -109,11 +129,12 @@
 }
 
 .subtexto {
-  max-width: 520px;
+  max-width: 540px;
   margin-top: 18px;
-  color: rgba(255, 255, 255, 0.86);
+  color: rgba(255, 255, 255, 0.9);
   font-size: 16px;
   line-height: 1.6;
+  text-wrap: pretty;
 }
 
 /* Panel del formulario: fondo limpio, sin tarjeta. */
@@ -196,6 +217,13 @@
   transform: translateY(1px);
 }
 
+/* Enlace de ayuda y pie: mismo borde izquierdo que el logo, el título y los campos. */
+.ayuda {
+  align-self: flex-start;
+}
+
 .pie {
+  width: 100%;
+  max-width: 390px;
   margin-top: 24px;
 }
