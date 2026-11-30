@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import { perfilDe } from "@/pruebas/datos";
@@ -97,5 +97,34 @@ describe("Ingreso", () => {
     renderizarApp("/");
 
     expect(await screen.findByText(/Su sesión se cerró por seguridad/)).toBeInTheDocument();
+  });
+
+  it("un solo logotipo y ayuda sin autorregistro ni correo", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("VENTAS"), { conSesion: false }));
+    const { usuario } = renderizarApp("/ingresar");
+
+    expect(await screen.findByLabelText("Usuario")).toHaveAttribute("placeholder", "ej. jperez");
+    // Dos imágenes (color y blanca) para los temas, pero el tema solo muestra una.
+    const logos = screen.getAllByRole("img", { name: "GM Ingenieros y Consultores" });
+    expect(logos).toHaveLength(2);
+    expect(logos.filter((l) => l.className.includes("mantine-dark-hidden"))).toHaveLength(1);
+    expect(screen.queryByText(/registr/i)).not.toBeInTheDocument();
+
+    await usuario.click(screen.getByRole("button", { name: "¿Problemas para ingresar?" }));
+    const dialogo = await screen.findByRole("dialog", { name: "¿Problemas para ingresar?" });
+    expect(
+      within(dialogo).getByText(/las gestiona el administrador del sistema/),
+    ).toBeInTheDocument();
+    await usuario.click(within(dialogo).getByRole("button", { name: "Entendido" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("avisa si Bloq Mayús está activado al escribir la contraseña", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("VENTAS"), { conSesion: false }));
+    const { usuario } = renderizarApp("/ingresar");
+
+    await usuario.type(await screen.findByLabelText("Contraseña"), "{CapsLock}a");
+
+    expect(await screen.findByText("Bloq Mayús está activado.")).toBeInTheDocument();
   });
 });
