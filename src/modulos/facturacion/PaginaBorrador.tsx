@@ -12,6 +12,7 @@ import {
   Stack,
   Text,
   Textarea,
+  TextInput,
 } from "@mantine/core";
 import { IconFileCheck, IconInfoCircle, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -89,49 +90,65 @@ function DialogoEmision({
   const series = useQuery(consultasFacturacion.series());
   const codigo = borrador.tipo === "FACTURA" ? "01" : "07";
   const disponibles = (series.data ?? []).filter((s) => s.codigo_sunat === codigo && s.activa);
+  const correccion = borrador.correccion?.numero_comprobante ? borrador.correccion : null;
   const [serie, setSerie] = useState<string | null>(null);
-  const [fecha, setFecha] = useState<string | null>(hoyEnLima());
+  const [fecha, setFecha] = useState<string | null>(correccion?.fecha_emision ?? hoyEnLima());
   const elegida = disponibles.find((s) => s.serie === serie) ?? disponibles[0];
   const emitir = useMutation({
     mutationFn: () =>
       resultado(
         api.POST("/api/v1/borradores/{id_borrador}/emitir", {
           params: { path: { id_borrador: borrador.id_borrador } },
-          body: { fecha_emision: fecha, serie: elegida?.serie ?? null },
+          body: correccion
+            ? { fecha_emision: fecha }
+            : { fecha_emision: fecha, serie: elegida?.serie ?? null },
         }),
       ),
     onSuccess: async (comprobante) => {
       await clienteConsultas.invalidateQueries({ queryKey: ["borradores"] });
       await clienteConsultas.invalidateQueries({ queryKey: ["comprobantes"] });
       notificarExito(
-        `Se emitió ${comprobante.numero_comprobante}. Registre luego sus enlaces PDF, XML y CDR de SUNAT.`,
-        "Comprobante emitido",
+        correccion
+          ? `Se corrigió el registro de ${comprobante.numero_comprobante}.`
+          : `Se emitió ${comprobante.numero_comprobante}. Registre luego sus enlaces PDF, XML y CDR de SUNAT.`,
+        correccion ? "Registro corregido" : "Comprobante emitido",
       );
       navegar(`/comprobantes/${comprobante.id_comprobante}`);
     },
   });
   return (
     <Stack>
-      <Alert color="blue" icon={<IconInfoCircle />}>
-        La emisión es definitiva: asigna el número correlativo, copia los datos del cliente y genera
-        la detracción. Para corregir después se usa una nota de crédito.
-      </Alert>
+      {correccion ? (
+        <Alert color="yellow" icon={<IconInfoCircle />}>
+          Esta emisión reemplaza al registro {correccion.numero_comprobante} con el mismo número.
+          Motivo: {correccion.motivo}
+        </Alert>
+      ) : (
+        <Alert color="blue" icon={<IconInfoCircle />}>
+          La emisión asigna el número correlativo, copia los datos del cliente y genera la
+          detracción. Lo emitido en SUNAT se corrige con una nota de crédito.
+        </Alert>
+      )}
       {emitir.isError && (
         <Alert color="red" role="alert">
           {mensajeDeError(emitir.error)}
         </Alert>
       )}
       <SimpleGrid cols={2}>
-        <Select
-          label="Serie"
-          data={disponibles.map((s) => ({
-            value: s.serie,
-            label: `${s.serie} (siguiente ${s.serie}-${s.siguiente_correlativo})`,
-          }))}
-          value={elegida?.serie ?? null}
-          onChange={setSerie}
-          allowDeselect={false}
-        />
+        {correccion ? (
+          <TextInput label="Número" value={correccion.numero_comprobante ?? ""} readOnly />
+        ) : (
+          <Select
+            label="Serie"
+            data={disponibles.map((s) => ({
+              value: s.serie,
+              label: `${s.serie} (siguiente ${s.serie}-${s.siguiente_correlativo})`,
+            }))}
+            value={elegida?.serie ?? null}
+            onChange={setSerie}
+            allowDeselect={false}
+          />
+        )}
         <CampoFecha
           label="Fecha de emisión"
           value={fecha}
@@ -147,10 +164,12 @@ function DialogoEmision({
         <Button
           leftSection={<IconFileCheck size={18} />}
           loading={emitir.isPending}
-          disabled={!elegida || !fecha}
+          disabled={!fecha || (!correccion && !elegida)}
           onClick={() => emitir.mutate()}
         >
-          Emitir {elegida ? `${elegida.serie}-${elegida.siguiente_correlativo}` : ""}
+          {correccion
+            ? `Emitir la corrección de ${correccion.numero_comprobante}`
+            : `Emitir ${elegida ? `${elegida.serie}-${elegida.siguiente_correlativo}` : ""}`}
         </Button>
       </Group>
     </Stack>
@@ -311,6 +330,15 @@ export function PaginaBorrador() {
             emitido
           </Anchor>
           ; este borrador solo se consulta.
+        </Alert>
+      )}
+      {borrador?.estado === "BORRADOR" && borrador.correccion?.id_comprobante && (
+        <Alert color="yellow" title={`Corrección de ${borrador.correccion.numero_comprobante}`}>
+          Al emitirse, este borrador reemplazará al{" "}
+          <Anchor component={Link} to={`/comprobantes/${borrador.correccion.id_comprobante}`}>
+            registro {borrador.correccion.numero_comprobante}
+          </Anchor>{" "}
+          con el mismo número. Motivo: {borrador.correccion.motivo}
         </Alert>
       )}
       {borrador?.estado === "DESCARTADO" && (
