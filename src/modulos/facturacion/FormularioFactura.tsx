@@ -173,7 +173,8 @@ function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) 
   );
 }
 
-function aplanarContratos(contratos: readonly ContratoSalida[]): ContratoSalida[] {
+/** Contratos principales seguidos de sus adendas y modificatorias. */
+export function aplanarContratos(contratos: readonly ContratoSalida[]): ContratoSalida[] {
   return contratos.flatMap((c) => [c, ...(c.modificaciones ?? [])]);
 }
 

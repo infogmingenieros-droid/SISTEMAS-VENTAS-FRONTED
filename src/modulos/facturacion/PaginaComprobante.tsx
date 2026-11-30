@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Group,
+  Menu,
   Modal,
   Skeleton,
   Stack,
@@ -14,22 +15,38 @@ import {
   Title,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
-import { IconExternalLink, IconLink, IconReceiptRefund } from "@tabler/icons-react";
+import {
+  IconChevronDown,
+  IconEdit,
+  IconExternalLink,
+  IconFilePlus,
+  IconLink,
+  IconPencil,
+  IconReceiptRefund,
+  IconTrash,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { esErrorApi, mensajeDeError } from "@/api/errores";
 import type { ComprobanteDetalle } from "@/api/esquema";
+import { consultasReferencia } from "@/api/referencias";
 import { DatosDetalle } from "@/diseno/DatosDetalle";
+import { DialogoMotivo } from "@/diseno/DialogoMotivo";
 import { ErrorDeCarga } from "@/diseno/ErrorDeCarga";
 import { cambiosDe, textoOpcional } from "@/diseno/formularios";
 import { notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
+import { ESTADOS_COBRANZA } from "@/modulos/cobranzas/consultas";
+import { DialogoBloqueado, DialogoDatosInternos } from "@/modulos/facturacion/AccionesComprobante";
 import { consultasFacturacion, nombreTipoNota } from "@/modulos/facturacion/consultas";
+import { aplanarContratos } from "@/modulos/facturacion/FormularioFactura";
+import { consultasProyectos, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
 import { NoEncontrada } from "@/modulos/sistema/NoEncontrada";
 import { usePermisos } from "@/sesion/permisos";
+import { multiplicar, sumar } from "@/utilidades/decimal";
 import { formatearFecha, formatearFechaHora, formatearMoneda } from "@/utilidades/formato";
 
 const NUMERICA = { textAlign: "right", whiteSpace: "nowrap" } as const;
@@ -135,12 +152,52 @@ function Enlace({ etiqueta, url }: { etiqueta: string; url: string | null }) {
   );
 }
 
-/** Comprobante emitido: datos, líneas, totales, cuotas, detracción, notas y enlaces de SUNAT. */
+type Dialogo = "enlaces" | "datos" | "corregir" | "eliminar" | null;
+
+/** Contrato u orden de servicio del comprobante, con su número y tipo. */
+function useContrato(idProyecto: number | null, idContrato: number | null): string | null {
+  const proyecto = useQuery({
+    ...consultasProyectos.detalle(idProyecto ?? 0),
+    enabled: idProyecto !== null && idContrato !== null,
+  });
+  if (idContrato === null) {
+    return null;
+  }
+  const contrato = aplanarContratos(proyecto.data?.contratos ?? []).find(
+    (x) => x.id_contrato === idContrato,
+  );
+  return contrato
+    ? `${contrato.numero_documento ?? "Sin número"} (${TIPOS_CONTRATO[contrato.tipo_contrato]})`
+    : `Contrato ${idContrato}`;
+}
+
+/** Nombre de cada entregable del catálogo, para la columna «Código» del detalle. */
+function useEntregables(): Map<number, string> {
+  const lineas = useQuery(consultasReferencia.lineasServicio());
+  return new Map(
+    (lineas.data ?? []).flatMap((l) =>
+      l.entregables.map((e) => [e.id_tipo_entregable, `${l.codigo} · ${e.nombre}`] as const),
+    ),
+  );
+}
+
+/**
+ * Ficha del comprobante (cabecera y detalle) con los botones de mantenimiento de la
+ * especificación: nuevo, editar y eliminar. Editar cambia los datos internos; si lo
+ * registrado no coincide con lo emitido en SUNAT, se corrige el registro (mismo número).
+ */
 export function PaginaComprobante() {
   const id = Number(useParams().idComprobante);
+  const navegar = useNavigate();
+  const clienteConsultas = useQueryClient();
   const { tiene } = usePermisos();
-  const [enlacesAbierto, setEnlacesAbierto] = useState(false);
+  const [dialogo, setDialogo] = useState<Dialogo>(null);
   const consulta = useQuery(consultasFacturacion.comprobante(id));
+  const entregables = useEntregables();
+  const contrato = useContrato(
+    consulta.data?.proyecto?.id_proyecto ?? null,
+    consulta.data?.id_contrato ?? null,
+  );
   if (consulta.isPending) {
     return <Skeleton h={480} radius="md" />;
   }
@@ -154,39 +211,141 @@ export function PaginaComprobante() {
   const c = consulta.data;
   const esFactura = c.codigo_sunat === "01";
   const cuotas = c.cronograma_vigente?.cuotas ?? c.cuotas;
+  const bloqueos = c.bloqueos ?? [];
+  const tasa = Number(c.tasa_igv) / 100;
+  const estado = c.estado_cobranza ? ESTADOS_COBRANZA[c.estado_cobranza] : null;
+  const puedeEditar = tiene("comprobantes:borrador") || tiene("comprobantes:emitir");
+  const puedeCorregir = tiene("comprobantes:emitir");
+
+  const corregir = async (motivo: string) => {
+    const borrador = await resultado(
+      api.POST("/api/v1/borradores/correcciones", {
+        body: { id_comprobante: c.id_comprobante, motivo },
+      }),
+    );
+    await clienteConsultas.invalidateQueries({ queryKey: ["comprobantes"] });
+    notificarExito(
+      `Se abrió el borrador de corrección de ${c.numero_comprobante}: al emitirlo, reemplaza al registro con el mismo número.`,
+      "Corrección abierta",
+    );
+    navegar(`/borradores/${borrador.id_borrador}`);
+  };
+  const eliminar = async (motivo: string) => {
+    await resultado(
+      api.POST("/api/v1/comprobantes/{id_comprobante}/eliminar", {
+        params: { path: { id_comprobante: c.id_comprobante } },
+        body: { motivo },
+      }),
+    );
+    await clienteConsultas.invalidateQueries({ queryKey: ["comprobantes"] });
+    notificarExito(`Se eliminó el registro de ${c.numero_comprobante}; su número quedó libre.`);
+    navegar("/comprobantes");
+  };
 
   return (
     <Pagina
       titulo={`${esFactura ? "Factura" : "Nota de crédito"} ${c.numero_comprobante}`}
-      descripcion={`${c.cliente_razon_social} · emitida el ${formatearFecha(c.fecha_emision)}`}
+      descripcion={
+        <Group gap="xs" component="span">
+          {estado && (
+            <Badge color={estado.color} variant="light" radius="sm">
+              {estado.etiqueta}
+            </Badge>
+          )}
+          <span>
+            {c.cliente_razon_social} · emitida el {formatearFecha(c.fecha_emision)}
+          </span>
+        </Group>
+      }
       acciones={
         <>
-          {tiene("comprobantes:emitir") && (
+          {tiene("comprobantes:borrador") && (
             <Button
               variant="default"
-              leftSection={<IconLink size={18} />}
-              onClick={() => setEnlacesAbierto(true)}
+              leftSection={<IconFilePlus size={18} />}
+              component={Link}
+              to={esFactura ? "/borradores/nuevo" : "/borradores/nuevo?tipo=NOTA_CREDITO"}
             >
-              Enlaces SUNAT
+              Nuevo
             </Button>
           )}
-          {esFactura && tiene("comprobantes:borrador") && (
+          {puedeEditar && (
             <Button
               variant="default"
-              leftSection={<IconReceiptRefund size={18} />}
-              component={Link}
-              to={`/borradores/nuevo?tipo=NOTA_CREDITO&factura=${c.id_comprobante}`}
+              leftSection={<IconPencil size={18} />}
+              onClick={() => setDialogo("datos")}
             >
-              Nota de crédito
+              Editar
             </Button>
+          )}
+          {tiene("comprobantes:anular") && (
+            <Button
+              variant="default"
+              color="red"
+              leftSection={<IconTrash size={18} />}
+              onClick={() => setDialogo("eliminar")}
+            >
+              Eliminar
+            </Button>
+          )}
+          {(puedeCorregir || (esFactura && tiene("comprobantes:borrador"))) && (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <Button variant="default" rightSection={<IconChevronDown size={16} />}>
+                  Más
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {esFactura && tiene("comprobantes:borrador") && (
+                  <Menu.Item
+                    leftSection={<IconReceiptRefund size={16} />}
+                    component={Link}
+                    to={`/borradores/nuevo?tipo=NOTA_CREDITO&factura=${c.id_comprobante}`}
+                  >
+                    Nota de crédito
+                  </Menu.Item>
+                )}
+                {puedeCorregir && (
+                  <Menu.Item
+                    leftSection={<IconEdit size={16} />}
+                    onClick={() => setDialogo("corregir")}
+                  >
+                    Corregir el registro
+                  </Menu.Item>
+                )}
+                {puedeCorregir && (
+                  <Menu.Item
+                    leftSection={<IconLink size={16} />}
+                    onClick={() => setDialogo("enlaces")}
+                  >
+                    Enlaces SUNAT
+                  </Menu.Item>
+                )}
+              </Menu.Dropdown>
+            </Menu>
           )}
         </>
       }
     >
+      {c.id_borrador_correccion && (
+        <Alert color="yellow" title="Corrección en curso">
+          Este registro se está corrigiendo en el{" "}
+          <Anchor component={Link} to={`/borradores/${c.id_borrador_correccion}`}>
+            borrador n.° {c.id_borrador_correccion}
+          </Anchor>
+          : al emitirlo, reemplazará a este registro con el mismo número.
+        </Alert>
+      )}
+
       <Card>
+        <Title order={4} fz="md" mb="sm">
+          Datos generales
+        </Title>
         <DatosDetalle
           columnas={4}
           datos={[
+            { etiqueta: "Serie y número", valor: c.numero_comprobante },
+            { etiqueta: "Fecha de emisión", valor: formatearFecha(c.fecha_emision) },
             {
               etiqueta: "Cliente",
               valor: (
@@ -198,6 +357,11 @@ export function PaginaComprobante() {
             },
             { etiqueta: "Dirección", valor: c.direccion?.direccion },
             {
+              etiqueta: "Moneda",
+              valor: c.tipo_cambio ? `${c.moneda} (T. C. ${c.tipo_cambio})` : c.moneda,
+            },
+            { etiqueta: "IGV", valor: `${Number(c.tasa_igv)} %` },
+            {
               etiqueta: "Proyecto",
               valor: c.proyecto ? (
                 <Anchor component={Link} to={`/proyectos/${c.proyecto.id_proyecto}`}>
@@ -205,8 +369,9 @@ export function PaginaComprobante() {
                 </Anchor>
               ) : null,
             },
+            { etiqueta: "Contrato u orden de servicio", valor: contrato },
             {
-              etiqueta: "Condición",
+              etiqueta: "Forma de pago",
               valor:
                 c.condicion_pago === "CREDITO"
                   ? "Al crédito"
@@ -215,13 +380,18 @@ export function PaginaComprobante() {
                     : null,
             },
             {
-              etiqueta: "Moneda",
-              valor: c.tipo_cambio ? `${c.moneda} (T. C. ${c.tipo_cambio})` : c.moneda,
+              etiqueta: "Cobranza",
+              valor: estado ? (
+                <Anchor component={Link} to={`/cobranzas/facturas/${c.id_comprobante}`}>
+                  {estado.etiqueta}
+                </Anchor>
+              ) : null,
             },
             { etiqueta: "Tipo de operación", valor: c.tipo_operacion },
-            { etiqueta: "Emitido en el sistema", valor: formatearFechaHora(c.emitido_en) },
+            { etiqueta: "Registrado en el sistema", valor: formatearFechaHora(c.emitido_en) },
+            { etiqueta: "Observación", valor: c.observacion },
             {
-              etiqueta: "Enlaces",
+              etiqueta: "Archivos",
               valor: (
                 <Group gap={6}>
                   <Enlace etiqueta="PDF" url={c.enlaces.pdf} />
@@ -269,54 +439,54 @@ export function PaginaComprobante() {
         <Title order={4} fz="md" mb="sm">
           Detalle
         </Title>
-        <Table.ScrollContainer minWidth={640}>
+        <Table.ScrollContainer minWidth={760}>
           <Table verticalSpacing="sm" aria-label="Líneas del comprobante">
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Descripción</Table.Th>
+                <Table.Th>Unidad</Table.Th>
                 <Table.Th style={NUMERICA}>Cantidad</Table.Th>
-                <Table.Th style={NUMERICA}>Valor unitario</Table.Th>
-                <Table.Th style={NUMERICA}>Importe</Table.Th>
+                <Table.Th style={NUMERICA}>Precio unitario</Table.Th>
+                <Table.Th style={NUMERICA}>Subtotal</Table.Th>
+                <Table.Th style={NUMERICA}>IGV</Table.Th>
+                <Table.Th style={NUMERICA}>Total</Table.Th>
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {c.conceptos.map((l) => (
-                <Table.Tr key={l.id_comprobante_concepto}>
-                  <Table.Td>
-                    <Text size="sm">{l.descripcion}</Text>
-                    {l.clasificacion_servicio && (
-                      <Text size="xs" c="dimmed">
-                        {l.clasificacion_servicio}
-                      </Text>
-                    )}
-                  </Table.Td>
-                  <Table.Td style={NUMERICA}>
-                    {l.cantidad ? `${Number(l.cantidad)} ${l.unidad_medida ?? ""}` : "—"}
-                  </Table.Td>
-                  <Table.Td style={NUMERICA}>
-                    {formatearMoneda(l.valor_unitario, c.moneda)}
-                  </Table.Td>
-                  <Table.Td style={NUMERICA}>{formatearMoneda(l.importe, c.moneda)}</Table.Td>
-                </Table.Tr>
-              ))}
+              {c.conceptos.map((l) => {
+                const igv = l.importe ? multiplicar(l.importe, tasa) : null;
+                return (
+                  <Table.Tr key={l.id_comprobante_concepto}>
+                    <Table.Td>
+                      <Text size="sm">{l.descripcion}</Text>
+                      {(l.id_tipo_entregable || l.clasificacion_servicio) && (
+                        <Text size="xs" c="dimmed">
+                          {(l.id_tipo_entregable && entregables.get(l.id_tipo_entregable)) ??
+                            l.clasificacion_servicio}
+                        </Text>
+                      )}
+                    </Table.Td>
+                    <Table.Td>{l.unidad_medida === "NIU" ? "Unidad" : "Servicio"}</Table.Td>
+                    <Table.Td style={NUMERICA}>{l.cantidad ? Number(l.cantidad) : "—"}</Table.Td>
+                    <Table.Td style={NUMERICA}>
+                      {formatearMoneda(l.valor_unitario, c.moneda)}
+                    </Table.Td>
+                    <Table.Td style={NUMERICA}>{formatearMoneda(l.importe, c.moneda)}</Table.Td>
+                    <Table.Td style={NUMERICA}>{formatearMoneda(igv, c.moneda)}</Table.Td>
+                    <Table.Td style={NUMERICA}>
+                      {formatearMoneda(l.importe && igv ? sumar([l.importe, igv]) : null, c.moneda)}
+                    </Table.Td>
+                  </Table.Tr>
+                );
+              })}
             </Table.Tbody>
             <Table.Tfoot>
               <Table.Tr>
-                <Table.Th colSpan={3} style={NUMERICA}>
-                  Valor de venta
+                <Table.Th colSpan={4} style={NUMERICA}>
+                  Totales del comprobante
                 </Table.Th>
                 <Table.Td style={NUMERICA}>{formatearMoneda(c.valor_venta, c.moneda)}</Table.Td>
-              </Table.Tr>
-              <Table.Tr>
-                <Table.Th colSpan={3} style={NUMERICA}>
-                  IGV ({Number(c.tasa_igv)} %)
-                </Table.Th>
                 <Table.Td style={NUMERICA}>{formatearMoneda(c.igv, c.moneda)}</Table.Td>
-              </Table.Tr>
-              <Table.Tr>
-                <Table.Th colSpan={3} style={NUMERICA}>
-                  Total
-                </Table.Th>
                 <Table.Td style={NUMERICA} fw={700}>
                   {formatearMoneda(c.total, c.moneda)}
                 </Table.Td>
@@ -411,15 +581,57 @@ export function PaginaComprobante() {
       )}
 
       <Modal
-        opened={enlacesAbierto}
-        onClose={() => setEnlacesAbierto(false)}
+        opened={dialogo === "enlaces"}
+        onClose={() => setDialogo(null)}
         title={`Enlaces de ${c.numero_comprobante}`}
         size="lg"
       >
-        {enlacesAbierto && (
-          <DialogoEnlaces comprobante={c} alCerrar={() => setEnlacesAbierto(false)} />
+        {dialogo === "enlaces" && (
+          <DialogoEnlaces comprobante={c} alCerrar={() => setDialogo(null)} />
         )}
       </Modal>
+      <Modal
+        opened={dialogo === "datos"}
+        onClose={() => setDialogo(null)}
+        title={`Editar ${c.numero_comprobante}`}
+        size="lg"
+      >
+        {dialogo === "datos" && (
+          <DialogoDatosInternos
+            comprobante={c}
+            puedeCorregir={puedeCorregir}
+            alCorregir={() => setDialogo("corregir")}
+            alCerrar={() => setDialogo(null)}
+          />
+        )}
+      </Modal>
+      <DialogoBloqueado
+        abierto={(dialogo === "corregir" || dialogo === "eliminar") && bloqueos.length > 0}
+        titulo={
+          dialogo === "corregir"
+            ? "No se puede corregir el registro"
+            : "No se puede eliminar el registro"
+        }
+        bloqueos={bloqueos}
+        alCerrar={() => setDialogo(null)}
+      />
+      <DialogoMotivo
+        abierto={dialogo === "corregir" && bloqueos.length === 0}
+        titulo={`Corregir el registro de ${c.numero_comprobante}`}
+        descripcion="Se abrirá un borrador con los datos registrados para corregirlos. Al emitirlo, reemplazará a este registro con el mismo número y fecha. Úselo cuando lo registrado no coincide con lo emitido en SUNAT."
+        etiquetaBoton="Abrir la corrección"
+        peligroso={false}
+        alConfirmar={corregir}
+        alCerrar={() => setDialogo(null)}
+      />
+      <DialogoMotivo
+        abierto={dialogo === "eliminar" && bloqueos.length === 0}
+        titulo={`Eliminar el registro de ${c.numero_comprobante}`}
+        descripcion="Úselo solo si el comprobante se registró por error (por ejemplo, duplicado). El número quedará libre para registrarlo de nuevo. Lo emitido en SUNAT se corrige con una nota de crédito."
+        etiquetaBoton="Eliminar registro"
+        alConfirmar={eliminar}
+        alCerrar={() => setDialogo(null)}
+      />
     </Pagina>
   );
 }

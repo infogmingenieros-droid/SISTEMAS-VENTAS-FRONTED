@@ -55,6 +55,7 @@ export const ACCIONES = [
   "ACTUALIZAR",
   "ANULAR",
   "EMITIR",
+  "CORREGIR",
   "DESCARTAR",
   "APLICAR",
   "REVERTIR",

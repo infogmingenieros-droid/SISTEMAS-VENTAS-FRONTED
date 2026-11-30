@@ -22,6 +22,8 @@ export interface PaginacionTabla {
 }
 
 const FILAS_DE_CARGA = ["a", "b", "c", "d", "e"] as const;
+/** Elementos que ya tienen su propia acción dentro de una fila seleccionable. */
+const INTERACTIVOS = "a, button, input, select, textarea, [role='button'], [role='menuitem']";
 
 function estiloColumna<T>(columna: ColumnaTabla<T>): CSSProperties {
   return {
@@ -46,6 +48,7 @@ export function TablaDatos<T>({
   alReintentar,
   vacio = "No hay registros que coincidan con la búsqueda.",
   paginacion,
+  alSeleccionar,
 }: {
   etiqueta: string;
   columnas: readonly ColumnaTabla<T>[];
@@ -56,6 +59,8 @@ export function TablaDatos<T>({
   alReintentar?: () => void;
   vacio?: ReactNode;
   paginacion?: PaginacionTabla;
+  /** Abre la fila al hacer clic en ella (los enlaces y botones de la fila conservan el suyo). */
+  alSeleccionar?: (fila: T) => void;
 }) {
   if (error) {
     return <ErrorDeCarga error={error} alReintentar={alReintentar} />;
@@ -102,7 +107,19 @@ export function TablaDatos<T>({
               </Table.Tr>
             )}
             {filas?.map((fila) => (
-              <Table.Tr key={claveFila(fila)}>
+              <Table.Tr
+                key={claveFila(fila)}
+                style={alSeleccionar ? { cursor: "pointer" } : undefined}
+                onClick={
+                  alSeleccionar
+                    ? (evento) => {
+                        if (!(evento.target as HTMLElement).closest(INTERACTIVOS)) {
+                          alSeleccionar(fila);
+                        }
+                      }
+                    : undefined
+                }
+              >
                 {columnas.map((columna) => (
                   <Table.Td
                     key={columna.clave}

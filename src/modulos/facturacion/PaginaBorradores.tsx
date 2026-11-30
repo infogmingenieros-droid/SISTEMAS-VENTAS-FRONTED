@@ -1,4 +1,4 @@
-import { Anchor, Badge, Button, Group, SegmentedControl, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, SegmentedControl, Stack, Text } from "@mantine/core";
 import { IconFilePlus, IconReceiptRefund } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -32,9 +32,16 @@ const COLUMNAS: ColumnaTabla<BorradorResumen>[] = [
     titulo: "Tipo",
     ancho: 150,
     celda: (b) => (
-      <Badge variant="outline" radius="sm" color={b.tipo === "FACTURA" ? "verde" : "orange"}>
-        {b.tipo === "FACTURA" ? "Factura" : "Nota de crédito"}
-      </Badge>
+      <Stack gap={4} align="flex-start">
+        <Badge variant="outline" radius="sm" color={b.tipo === "FACTURA" ? "verde" : "orange"}>
+          {b.tipo === "FACTURA" ? "Factura" : "Nota de crédito"}
+        </Badge>
+        {b.correccion_de && (
+          <Badge variant="light" radius="sm" color="yellow">
+            Corrige {b.correccion_de}
+          </Badge>
+        )}
+      </Stack>
     ),
   },
   {
