@@ -17,6 +17,12 @@ La Fase 10 se entrega en etapas, cada una en su PR hacia `dev`:
 
 Con la 10f quedan cubiertos todos los flujos del menú. Cada opción se muestra solo a los roles que tienen su permiso, y los reportes se descargan en Excel o PDF con la sesión del usuario.
 
+### Mejoras
+
+| Mejora | Alcance                                                                                                                                                                                                                                                                                                       | Estado      |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| M1     | Comprobantes según la especificación de la interfaz de facturación: lista por tipo y mes con descripción, IGV y estado de cobranza; ficha con cabecera y detalle; mantenimiento del registro (editar datos internos, corregir con el mismo número, eliminar un registro hecho por error); generador de cuotas | En revisión |
+
 ## Tecnología
 
 | Área               | Elección                                                                                             |

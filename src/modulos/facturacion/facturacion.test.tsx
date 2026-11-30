@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import type { BorradorSalida, ComprobanteDetalle } from "@/api/esquema";
+import { repartirCuotas } from "@/modulos/facturacion/EditorLineas";
+import { rangoDelMes } from "@/modulos/facturacion/PaginaComprobantes";
 import { perfilDe } from "@/pruebas/datos";
 import { cliente, pagina, proyecto } from "@/pruebas/fabricas";
 import { renderizarApp } from "@/pruebas/renderizar";
@@ -316,6 +318,7 @@ describe("Borradores", () => {
                   total_estimado: "11800.00",
                   id_comprobante: null,
                   creado_en: "2026-11-23T15:00:00Z",
+                  correccion_de: "E001-325",
                 },
               ]),
             )
@@ -328,6 +331,7 @@ describe("Borradores", () => {
     const tabla = await screen.findByRole("table", { name: "Borradores" });
     expect(await within(tabla).findByText("N.° 40")).toBeInTheDocument();
     expect(within(tabla).getByText("S/ 11,800.00")).toBeInTheDocument();
+    expect(within(tabla).getByText("Corrige E001-325")).toBeInTheDocument();
   });
 });
 
@@ -371,17 +375,21 @@ describe("Notas de crédito y comprobantes", () => {
         enviado = await request.json();
         return HttpResponse.json(comprobante());
       }),
+      ...referencias(),
       ...manejadoresSesion(perfilDe("CONTABILIDAD")),
     );
     const { usuario } = renderizarApp("/comprobantes/900");
 
     expect(await screen.findByRole("heading", { name: "Factura E001-325" })).toBeInTheDocument();
-    expect(screen.getByText("S/ 11,800.00")).toBeInTheDocument();
+    const lineas = screen.getByRole("table", { name: "Líneas del comprobante" });
+    expect(within(lineas).getAllByText("S/ 11,800.00")).toHaveLength(2); // línea y total
+    expect(await within(lineas).findByText("PAC · Servicio PAC")).toBeInTheDocument();
     expect(screen.getByText("PENDIENTE")).toBeInTheDocument();
     expect(screen.getByText("S/ 1,416.00 (12 %)")).toBeInTheDocument();
     expect(screen.getByText("Sin PDF")).toBeInTheDocument();
 
-    await usuario.click(screen.getByRole("button", { name: "Enlaces SUNAT" }));
+    await usuario.click(screen.getByRole("button", { name: "Más" }));
+    await usuario.click(await screen.findByRole("menuitem", { name: "Enlaces SUNAT" }));
     const dialogo = await screen.findByRole("dialog");
     await usuario.type(
       within(dialogo).getByRole("textbox", { name: "PDF" }),
@@ -406,5 +414,208 @@ describe("Notas de crédito y comprobantes", () => {
     expect(await within(tabla).findByText("E001-325")).toBeInTheDocument();
     await usuario.type(screen.getByRole("textbox", { name: "Número" }), "325");
     await waitFor(() => expect(numeros).toContain("325"));
+  });
+});
+
+describe("Comprobantes según la especificación", () => {
+  it("reparte las cuotas al céntimo y calcula el rango del mes", () => {
+    const cuotas = repartirCuotas("10384.00", 3, "2026-12-01", 30);
+    expect(cuotas?.map((c) => [c.vencimiento, c.monto])).toEqual([
+      ["2026-12-01", "3461.33"],
+      ["2026-12-31", "3461.33"],
+      ["2027-01-30", "3461.34"],
+    ]);
+    expect(repartirCuotas("abc", 2, "2026-12-01", 30)).toBeNull();
+    expect(repartirCuotas("0.01", 2, "2026-12-01", 30)).toBeNull();
+    expect(rangoDelMes("2026-02")).toEqual({ desde: "2026-02-01", hasta: "2026-02-28" });
+    expect(rangoDelMes("")).toEqual({});
+  });
+
+  it("lista por tipo y mes con el estado de cobranza y abre la ficha con un clic", async () => {
+    const pedidos: URLSearchParams[] = [];
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      http.get("*/api/v1/comprobantes", ({ request }) => {
+        pedidos.push(new URL(request.url).searchParams);
+        return HttpResponse.json(
+          pagina([
+            {
+              ...comprobante(),
+              descripcion: "Elaboración del PAC",
+              estado_cobranza: "PARCIAL",
+            },
+          ]),
+        );
+      }),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario } = renderizarApp("/comprobantes?mes=2026-09");
+
+    const tabla = await screen.findByRole("table", { name: "Comprobantes" });
+    expect(await within(tabla).findByText("Pago parcial")).toBeInTheDocument();
+    expect(pedidos[0]?.get("tipo")).toBe("01");
+    expect(pedidos[0]?.get("desde")).toBe("2026-09-01");
+    expect(pedidos[0]?.get("hasta")).toBe("2026-09-30");
+    expect(screen.getByRole("link", { name: "Nueva factura" })).toBeInTheDocument();
+
+    await usuario.click(screen.getByRole("tab", { name: "Notas de crédito" }));
+    await waitFor(() => expect(pedidos.at(-1)?.get("tipo")).toBe("07"));
+    expect(screen.getByRole("link", { name: "Nueva nota de crédito" })).toBeInTheDocument();
+
+    await usuario.click(within(tabla).getByText("Elaboración del PAC"));
+    expect(await screen.findByRole("heading", { name: "Factura E001-325" })).toBeInTheDocument();
+  });
+
+  it("edita los datos internos del registro sin tocar lo emitido", async () => {
+    let enviado: unknown = null;
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      http.patch("*/api/v1/comprobantes/900", async ({ request }) => {
+        enviado = await request.json();
+        return HttpResponse.json(comprobante({ observacion: "Tramo 2" }));
+      }),
+      http.get("*/api/v1/proyectos/9", () =>
+        HttpResponse.json(proyecto({ id_proyecto: 9, nombre: "PAC del Corredor, tramo 2" })),
+      ),
+      http.get("*/api/v1/proyectos", () =>
+        HttpResponse.json(
+          pagina([proyecto(), proyecto({ id_proyecto: 9, nombre: "PAC del Corredor, tramo 2" })]),
+        ),
+      ),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario } = renderizarApp("/comprobantes/900");
+
+    await usuario.click(await screen.findByRole("button", { name: "Editar" }));
+    const dialogo = await screen.findByRole("dialog");
+    expect(
+      within(dialogo).getByText("Pida a Contabilidad que corrija el registro."),
+    ).toBeInTheDocument();
+    await usuario.click(within(dialogo).getByRole("combobox", { name: "Proyecto" }));
+    await usuario.click(await screen.findByRole("option", { name: "PAC del Corredor, tramo 2" }));
+    await usuario.type(within(dialogo).getByRole("textbox", { name: "Observación" }), "Tramo 2");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(enviado).toEqual({ id_proyecto: 9, observacion: "Tramo 2" }));
+  });
+
+  it("corrige el registro: abre el borrador y emite la corrección con el mismo número", async () => {
+    let pedido: unknown = null;
+    let emision: unknown = null;
+    const correccion = borrador({
+      id_borrador: 41,
+      correccion: {
+        id_comprobante: 900,
+        numero_comprobante: "E001-325",
+        fecha_emision: "2026-11-20",
+        motivo: "El importe era 12 000",
+      },
+    });
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      http.post("*/api/v1/borradores/correcciones", async ({ request }) => {
+        pedido = await request.json();
+        return HttpResponse.json(correccion, { status: 201 });
+      }),
+      http.get("*/api/v1/borradores/41", () => HttpResponse.json(correccion)),
+      http.get("*/api/v1/series", () => HttpResponse.json([])),
+      http.post("*/api/v1/borradores/41/emitir", async ({ request }) => {
+        emision = await request.json();
+        return HttpResponse.json(comprobante(), { status: 201 });
+      }),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    const { usuario } = renderizarApp("/comprobantes/900");
+
+    await usuario.click(await screen.findByRole("button", { name: "Más" }));
+    await usuario.click(await screen.findByRole("menuitem", { name: "Corregir el registro" }));
+    const dialogo = await screen.findByRole("dialog");
+    await usuario.type(
+      within(dialogo).getByRole("textbox", { name: "Motivo" }),
+      "El importe era 12 000",
+    );
+    await usuario.click(within(dialogo).getByRole("button", { name: "Abrir la corrección" }));
+
+    expect(await screen.findByText(/Al emitirse, este borrador reemplazará/)).toBeInTheDocument();
+    expect(pedido).toEqual({ id_comprobante: 900, motivo: "El importe era 12 000" });
+    await usuario.click(screen.getByRole("button", { name: "Emitir" }));
+    const emitir = await screen.findByRole("dialog");
+    expect(within(emitir).getByRole("textbox", { name: "Número" })).toHaveValue("E001-325");
+    await usuario.click(
+      within(emitir).getByRole("button", { name: "Emitir la corrección de E001-325" }),
+    );
+    await waitFor(() => expect(emision).toEqual({ fecha_emision: "2026-11-20" }));
+  });
+
+  it("explica por qué no se puede eliminar un registro con dependencias", async () => {
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () =>
+        HttpResponse.json(
+          comprobante({
+            bloqueos: ["Tiene 1 pago(s) aplicado(s): reviértalos primero en Cobranzas."],
+          }),
+        ),
+      ),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    const { usuario } = renderizarApp("/comprobantes/900");
+
+    await usuario.click(await screen.findByRole("button", { name: "Eliminar" }));
+    const dialogo = await screen.findByRole("dialog");
+
+    expect(within(dialogo).getByText(/Tiene 1 pago\(s\) aplicado\(s\)/)).toBeInTheDocument();
+    await usuario.click(within(dialogo).getByRole("button", { name: "Entendido" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("elimina un registro hecho por error y vuelve a la lista", async () => {
+    let motivo: unknown = null;
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () =>
+        HttpResponse.json(comprobante({ id_borrador_correccion: null })),
+      ),
+      http.post("*/api/v1/comprobantes/900/eliminar", async ({ request }) => {
+        motivo = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get("*/api/v1/comprobantes", () => HttpResponse.json(pagina([]))),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    const { usuario } = renderizarApp("/comprobantes/900");
+
+    await usuario.click(await screen.findByRole("button", { name: "Eliminar" }));
+    const dialogo = await screen.findByRole("dialog");
+    await usuario.type(within(dialogo).getByRole("textbox", { name: "Motivo" }), "Duplicado");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Eliminar registro" }));
+
+    expect(await screen.findByRole("heading", { name: "Comprobantes" })).toBeInTheDocument();
+    expect(motivo).toEqual({ motivo: "Duplicado" });
+  });
+
+  it("avisa de la corrección en curso y genera cuotas iguales en el borrador", async () => {
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () =>
+        HttpResponse.json(comprobante({ id_borrador_correccion: 41 })),
+      ),
+      http.get("*/api/v1/borradores/40", () => HttpResponse.json(borrador())),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario, enrutador } = renderizarApp("/comprobantes/900");
+
+    expect(await screen.findByRole("link", { name: "borrador n.° 41" })).toBeInTheDocument();
+
+    await enrutador.navigate("/borradores/40");
+    await usuario.click(await screen.findByRole("button", { name: "Generar cuotas" }));
+    await usuario.click(await screen.findByRole("button", { name: "Generar 2 cuotas" }));
+
+    expect(await screen.findByRole("textbox", { name: "Monto de la cuota 2" })).toHaveValue(
+      "5,192.00",
+    );
   });
 });
