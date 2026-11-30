@@ -103,7 +103,10 @@ describe("Ingreso", () => {
     servidor.use(...manejadoresSesion(perfilDe("VENTAS"), { conSesion: false }));
     const { usuario } = renderizarApp("/ingresar");
 
-    expect(await screen.findByLabelText("Usuario")).toHaveAttribute("placeholder", "ej. jperez");
+    expect(await screen.findByLabelText("Usuario")).toHaveAttribute(
+      "placeholder",
+      "Ingrese su usuario",
+    );
     // Dos imágenes (color y blanca) para los temas, pero el tema solo muestra una.
     const logos = screen.getAllByRole("img", { name: "GM Ingenieros y Consultores" });
     expect(logos).toHaveLength(2);
@@ -115,7 +118,11 @@ describe("Ingreso", () => {
     expect(
       within(dialogo).getByText(/las gestiona el administrador del sistema/),
     ).toBeInTheDocument();
-    await usuario.click(within(dialogo).getByRole("button", { name: "Entendido" }));
+    // Textos neutros, sin detalles técnicos de seguridad (intentos, bloqueos, minutos).
+    expect(within(dialogo).queryByText(/intentos|minutos|bloque/i)).not.toBeInTheDocument();
+    const entendido = within(dialogo).getByRole("button", { name: "Entendido" });
+    expect(entendido).toHaveAttribute("data-variant", "light"); // verde corporativo suave
+    await usuario.click(entendido);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
