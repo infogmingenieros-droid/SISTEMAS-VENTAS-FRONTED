@@ -4,6 +4,7 @@ import {
   Group,
   NumberInput,
   Paper,
+  Popover,
   Select,
   SimpleGrid,
   Stack,
@@ -12,8 +13,10 @@ import {
   Tooltip,
 } from "@mantine/core";
 import type { UseFormReturnType } from "@mantine/form";
-import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconCalendarRepeat, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import dayjs from "dayjs";
+import { useState } from "react";
 import { consultasReferencia } from "@/api/referencias";
 import { CampoFecha, CampoMonto } from "@/diseno/campos";
 import { nuevaClave, UNIDADES } from "@/modulos/facturacion/consultas";
@@ -48,6 +51,139 @@ export function lineaVacia(): LineaEditable {
 
 export function cuotaVacia(): CuotaEditable {
   return { clave: nuevaClave(), vencimiento: null, monto: "" };
+}
+
+function aCentimos(valor: string | number): bigint | null {
+  const texto = String(valor).trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(texto)) {
+    return null;
+  }
+  const [entero = "0", fraccion = ""] = texto.split(".");
+  return BigInt(entero) * 100n + BigInt(fraccion.padEnd(2, "0"));
+}
+
+function deCentimos(centimos: bigint): string {
+  return `${centimos / 100n}.${(centimos % 100n).toString().padStart(2, "0")}`;
+}
+
+/**
+ * Cuotas iguales que suman exactamente el monto (los céntimos que sobran van a la última),
+ * con vencimientos cada `cadaDias` desde el primero. `null` si el monto no es válido.
+ */
+export function repartirCuotas(
+  monto: string | number,
+  cantidad: number,
+  primerVencimiento: string,
+  cadaDias: number,
+): CuotaEditable[] | null {
+  const total = aCentimos(monto);
+  if (total === null || total <= 0n || cantidad < 1 || cadaDias < 1) {
+    return null;
+  }
+  const n = BigInt(cantidad);
+  const base = total / n;
+  if (base === 0n) {
+    return null;
+  }
+  return Array.from({ length: cantidad }, (_, i) => ({
+    clave: nuevaClave(),
+    vencimiento: dayjs(primerVencimiento)
+      .add(i * cadaDias, "day")
+      .format("YYYY-MM-DD"),
+    monto: deCentimos(i === cantidad - 1 ? total - base * (n - 1n) : base),
+  }));
+}
+
+/** «Generar cuotas»: cuotas iguales cada cierto número de días (reemplaza las actuales). */
+function GeneradorCuotas({
+  moneda,
+  netoEsperado,
+  alGenerar,
+}: {
+  moneda: string;
+  netoEsperado?: string | null;
+  alGenerar: (cuotas: CuotaEditable[]) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [cantidad, setCantidad] = useState<number | string>(2);
+  const [cadaDias, setCadaDias] = useState<number | string>(30);
+  const [primero, setPrimero] = useState<string | null>(
+    dayjs().add(30, "day").format("YYYY-MM-DD"),
+  );
+  const [monto, setMonto] = useState<number | string>(netoEsperado ?? "");
+  const cuotas = primero
+    ? repartirCuotas(String(monto), Number(cantidad), primero, Number(cadaDias))
+    : null;
+  return (
+    <Popover
+      opened={abierto}
+      onChange={setAbierto}
+      width={300}
+      position="bottom-start"
+      withArrow
+      trapFocus
+    >
+      <Popover.Target>
+        <Button
+          variant="light"
+          size="xs"
+          leftSection={<IconCalendarRepeat size={14} />}
+          onClick={() => {
+            setMonto(netoEsperado ?? monto);
+            setAbierto((a) => !a);
+          }}
+        >
+          Generar cuotas
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs">
+          <SimpleGrid cols={2} spacing="xs">
+            <NumberInput
+              label="Cuotas"
+              min={1}
+              max={24}
+              allowDecimal={false}
+              value={cantidad}
+              onChange={setCantidad}
+            />
+            <NumberInput
+              label="Cada (días)"
+              min={1}
+              max={365}
+              allowDecimal={false}
+              value={cadaDias}
+              onChange={setCadaDias}
+            />
+          </SimpleGrid>
+          <CampoFecha
+            label="Primer vencimiento"
+            clearable={false}
+            value={primero}
+            onChange={setPrimero}
+          />
+          <CampoMonto label="Monto a repartir" moneda={moneda} value={monto} onChange={setMonto} />
+          <Text size="xs" c="dimmed">
+            {netoEsperado
+              ? "Total menos detracción, según el último cálculo del borrador."
+              : "Guarde el borrador para ver el total menos la detracción."}
+          </Text>
+          <Button
+            size="xs"
+            disabled={cuotas === null}
+            onClick={() => {
+              if (cuotas) {
+                alGenerar(cuotas);
+                setAbierto(false);
+              }
+            }}
+          >
+            Generar {cuotas ? cuotas.length : ""} cuotas
+          </Button>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
 }
 
 /** Valor de venta estimado (sin IGV) de las líneas, con aritmética decimal exacta. */
@@ -263,14 +399,21 @@ export function EditorCuotas<T extends FormularioConCuotas>({
       ))}
       <Group justify="space-between">
         {!soloLectura ? (
-          <Button
-            variant="light"
-            size="xs"
-            leftSection={<IconPlus size={14} />}
-            onClick={() => f.insertListItem("cuotas", cuotaVacia())}
-          >
-            Agregar cuota
-          </Button>
+          <Group gap="xs">
+            <Button
+              variant="light"
+              size="xs"
+              leftSection={<IconPlus size={14} />}
+              onClick={() => f.insertListItem("cuotas", cuotaVacia())}
+            >
+              Agregar cuota
+            </Button>
+            <GeneradorCuotas
+              moneda={moneda}
+              netoEsperado={netoEsperado}
+              alGenerar={(nuevas) => f.setFieldValue("cuotas", nuevas)}
+            />
+          </Group>
         ) : (
           <span />
         )}
