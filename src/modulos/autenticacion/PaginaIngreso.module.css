@@ -1,8 +1,8 @@
 .pagina {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(380px, 1fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(420px, 1fr);
   min-height: 100dvh;
-  background-color: var(--gm-pagina-fondo);
+  background-color: var(--mantine-color-body);
 }
 
 /* 62em = punto de quiebre «md» de Mantine. */
@@ -69,14 +69,15 @@
   }
 }
 
+/* Degradado solo en la parte inferior: la foto se ve limpia arriba y el texto se lee abajo. */
 .velo {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(28, 40, 55, 0.25) 0%,
-    rgba(28, 40, 55, 0.35) 45%,
-    rgba(23, 33, 45, 0.92) 100%
+    rgba(17, 25, 35, 0) 40%,
+    rgba(17, 25, 35, 0.55) 65%,
+    rgba(17, 25, 35, 0.94) 100%
   );
 }
 
@@ -84,36 +85,117 @@
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  padding: 48px 56px;
+  padding: 56px 64px 60px;
   color: #fff;
 }
 
 .lema {
-  max-width: 620px;
-  margin-top: var(--mantine-spacing-lg);
-  font-size: 34px;
-  line-height: 1.2;
+  max-width: 600px;
+  color: #fff;
+  font-size: clamp(28px, 2.6vw, 38px);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
 }
 
 .acento {
   display: block;
   width: 56px;
   height: 4px;
-  margin-top: var(--mantine-spacing-lg);
+  margin-top: 22px;
   border-radius: 2px;
   background-color: var(--gm-color-hoja);
 }
 
+.subtexto {
+  max-width: 520px;
+  margin-top: 18px;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* Panel del formulario: fondo limpio, sin tarjeta. */
 .panel {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--mantine-spacing-lg);
-  padding: var(--mantine-spacing-xl) var(--mantine-spacing-md);
+  padding: 40px 24px 24px;
 }
 
-.tarjeta {
+.contenido {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
   width: 100%;
-  max-width: 420px;
+  max-width: 390px;
+}
+
+.logo {
+  width: 220px;
+  height: auto;
+  margin-bottom: 8px;
+}
+
+.titulo {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.bajada {
+  margin-top: 6px;
+  color: var(--mantine-color-dimmed);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.etiqueta {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+.campo {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.campo:focus,
+.campo:focus-within {
+  box-shadow: 0 0 0 3px rgba(0, 127, 96, 0.15);
+}
+
+.campo::placeholder {
+  color: var(--mantine-color-placeholder);
+  opacity: 0.7;
+}
+
+.boton {
+  height: 46px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition:
+    background-color 150ms ease,
+    transform 100ms ease,
+    box-shadow 150ms ease;
+}
+
+.boton:hover:not(:disabled) {
+  box-shadow: 0 6px 16px rgba(0, 127, 96, 0.25);
+}
+
+.boton:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.pie {
+  margin-top: 24px;
 }

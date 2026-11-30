@@ -1,8 +1,26 @@
-import { Alert, Button, Paper, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Box,
+  Button,
+  List,
+  Modal,
+  PasswordInput,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
-import { useDocumentTitle } from "@mantine/hooks";
-import { IconAlertTriangle, IconInfoCircle, IconLogin2 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useDisclosure, useDocumentTitle } from "@mantine/hooks";
+import {
+  IconAlertTriangle,
+  IconInfoCircle,
+  IconLock,
+  IconLogin2,
+  IconUser,
+} from "@tabler/icons-react";
+import { type KeyboardEvent, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod/v4";
 import { mensajeDeError } from "@/api/errores";
@@ -35,6 +53,36 @@ const MENSAJES_CIERRE: Record<MotivoCierre, { color: string; texto: string }> = 
   invalida: { color: "blue", texto: "Su sesión ya no es válida. Vuelva a ingresar." },
 };
 
+/** Sistema interno: no hay autorregistro ni recuperación por correo; lo gestiona el administrador. */
+function DialogoAyuda({ abierto, alCerrar }: { abierto: boolean; alCerrar: () => void }) {
+  return (
+    <Modal opened={abierto} onClose={alCerrar} title="¿Problemas para ingresar?" size="sm" centered>
+      <Stack gap="sm">
+        <Text size="sm">
+          El Sistema de Ventas es de uso interno de GM Ingenieros y Consultores. Las cuentas y las
+          contraseñas las gestiona el administrador del sistema.
+        </Text>
+        <List size="sm" spacing={6}>
+          <List.Item>
+            <b>¿Olvidó su contraseña?</b> El administrador la restablece y le entrega una temporal,
+            que deberá cambiar al ingresar.
+          </List.Item>
+          <List.Item>
+            <b>¿Su usuario está bloqueado?</b> Tras varios intentos fallidos se bloquea unos
+            minutos; el administrador también puede desbloquearlo.
+          </List.Item>
+          <List.Item>
+            <b>¿Aún no tiene cuenta?</b> Pídala al administrador indicando su área.
+          </List.Item>
+        </List>
+        <Button variant="default" onClick={alCerrar} mt="xs">
+          Entendido
+        </Button>
+      </Stack>
+    </Modal>
+  );
+}
+
 export function PaginaIngreso() {
   useDocumentTitle("Ingresar · GM Ventas");
   const { sesion, iniciar } = useSesion();
@@ -42,6 +90,8 @@ export function PaginaIngreso() {
   const [parametros] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [mayusculas, setMayusculas] = useState(false);
+  const [ayuda, { open: abrirAyuda, close: cerrarAyuda }] = useDisclosure(false);
   const formulario = useForm({
     mode: "uncontrolled",
     initialValues: { usuario: "", clave: "" },
@@ -69,6 +119,8 @@ export function PaginaIngreso() {
       setEnviando(false);
     }
   };
+  const revisarMayusculas = (evento: KeyboardEvent<HTMLInputElement>) =>
+    setMayusculas(evento.getModifierState("CapsLock"));
 
   return (
     <div className={clases.pagina}>
@@ -86,12 +138,11 @@ export function PaginaIngreso() {
         ))}
         <div className={clases.velo} />
         <div className={clases.mensaje}>
-          <img src={logoBlanco} alt="" height={56} />
-          <Title order={1} c="white" className={clases.lema}>
+          <Title order={1} className={clases.lema}>
             Comprometidos con la calidad y las necesidades de nuestros clientes
           </Title>
           <span className={clases.acento} />
-          <Text c="gray.3" mt="md" maw={560}>
+          <Text className={clases.subtexto}>
             Ingeniería, seguridad y medio ambiente bajo estándares nacionales e internacionales de
             calidad.
           </Text>
@@ -99,65 +150,98 @@ export function PaginaIngreso() {
       </section>
 
       <main className={clases.panel}>
-        <Paper className={clases.tarjeta} withBorder shadow="sm" p="xl">
-          <Stack gap="lg">
-            <img src={logoColor} alt="GM Ingenieros y Consultores" height={46} width={243} />
-            <div>
-              <Title order={2} fz="h3">
-                Sistema de Ventas
-              </Title>
-              <Text c="dimmed" size="sm">
-                Ingrese con su usuario corporativo.
-              </Text>
-            </div>
+        <div className={clases.contenido}>
+          {/* Un solo logotipo visible: el de color en tema claro, el blanco en tema oscuro. */}
+          <Box
+            component="img"
+            src={logoColor}
+            alt="GM Ingenieros y Consultores"
+            className={clases.logo}
+            width={243}
+            height={46}
+            darkHidden
+          />
+          <Box
+            component="img"
+            src={logoBlanco}
+            alt="GM Ingenieros y Consultores"
+            className={clases.logo}
+            width={243}
+            height={46}
+            lightHidden
+          />
+          <div>
+            <Title order={2} className={clases.titulo}>
+              Sistema de Ventas
+            </Title>
+            <Text className={clases.bajada}>Ingrese con su usuario corporativo.</Text>
+          </div>
 
-            {motivo && !error && (
-              <Alert color={MENSAJES_CIERRE[motivo].color} icon={<IconInfoCircle />}>
-                {MENSAJES_CIERRE[motivo].texto}
-              </Alert>
-            )}
-            {error && (
-              <Alert color="red" icon={<IconAlertTriangle />} role="alert">
-                {error}
-              </Alert>
-            )}
+          {motivo && !error && (
+            <Alert color={MENSAJES_CIERRE[motivo].color} icon={<IconInfoCircle />}>
+              {MENSAJES_CIERRE[motivo].texto}
+            </Alert>
+          )}
+          {error && (
+            <Alert color="red" icon={<IconAlertTriangle />} role="alert">
+              {error}
+            </Alert>
+          )}
 
-            <form onSubmit={formulario.onSubmit(enviar)} noValidate>
-              <Stack gap="md">
-                <TextInput
-                  label="Usuario"
-                  autoComplete="username"
-                  autoFocus
-                  key={formulario.key("usuario")}
-                  {...formulario.getInputProps("usuario")}
-                />
-                <PasswordInput
-                  label="Contraseña"
-                  autoComplete="current-password"
-                  key={formulario.key("clave")}
-                  {...formulario.getInputProps("clave")}
-                />
-                <Button
-                  type="submit"
-                  size="md"
-                  fullWidth
-                  loading={enviando}
-                  leftSection={<IconLogin2 size={18} />}
-                >
-                  Ingresar
-                </Button>
-              </Stack>
-            </form>
+          <form onSubmit={formulario.onSubmit(enviar)} noValidate>
+            <Stack gap="md">
+              <TextInput
+                label="Usuario"
+                placeholder="ej. jperez"
+                size="md"
+                radius="md"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+                leftSection={<IconUser size={18} stroke={1.6} />}
+                classNames={{ label: clases.etiqueta, input: clases.campo }}
+                key={formulario.key("usuario")}
+                {...formulario.getInputProps("usuario")}
+              />
+              <PasswordInput
+                label="Contraseña"
+                placeholder="••••••••"
+                size="md"
+                radius="md"
+                autoComplete="current-password"
+                leftSection={<IconLock size={18} stroke={1.6} />}
+                classNames={{ label: clases.etiqueta, input: clases.campo }}
+                onKeyUp={revisarMayusculas}
+                onKeyDown={revisarMayusculas}
+                description={mayusculas ? "Bloq Mayús está activado." : undefined}
+                key={formulario.key("clave")}
+                {...formulario.getInputProps("clave")}
+              />
+              <Button
+                type="submit"
+                size="md"
+                radius="md"
+                fullWidth
+                mt={4}
+                loading={enviando}
+                leftSection={<IconLogin2 size={18} />}
+                className={clases.boton}
+              >
+                Ingresar
+              </Button>
+            </Stack>
+          </form>
 
-            <Text size="xs" c="dimmed">
-              ¿Olvidó su contraseña? Pida el restablecimiento al administrador del sistema.
-            </Text>
-          </Stack>
-        </Paper>
-        <Text size="xs" c="dimmed" ta="center">
+          <Anchor component="button" type="button" size="sm" onClick={abrirAyuda} ta="center">
+            ¿Problemas para ingresar?
+          </Anchor>
+        </div>
+        <Text size="xs" c="dimmed" ta="center" className={clases.pie}>
           © {new Date().getFullYear()} GM Ingenieros y Consultores S.A.C. · RUC 20555841095
         </Text>
       </main>
+      <DialogoAyuda abierto={ayuda} alCerrar={cerrarAyuda} />
     </div>
   );
 }
