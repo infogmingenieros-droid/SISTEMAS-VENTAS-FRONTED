@@ -915,6 +915,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/borradores/correcciones": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Corregir el registro de un comprobante
+     * @description Abre un borrador con los datos del comprobante. Al emitirse, lo reemplaza con la misma
+     *     serie y número (y su fecha, salvo que se indique otra). Solo si nada depende del registro:
+     *     pagos, notas de crédito, ajustes, detracción registrada u otros borradores en curso. Lo
+     *     emitido en SUNAT se corrige con una nota de crédito; esto corrige el registro interno.
+     */
+    post: operations["corregir_api_v1_borradores_correcciones_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/borradores/{id_borrador}": {
     parameters: {
       query?: never;
@@ -1019,7 +1042,12 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Editar los datos internos del registro (proyecto, contrato, observación)
+     * @description No altera lo declarado a SUNAT. Sirve, por ejemplo, para reasignar facturas cuando un
+     *     proyecto se divide en dos.
+     */
+    patch: operations["actualizar_api_v1_comprobantes__id_comprobante__patch"];
     trace?: never;
   };
   "/api/v1/comprobantes/{id_comprobante}/enlaces": {
@@ -1040,6 +1068,28 @@ export interface paths {
      * @description El comprobante emitido no se modifica; solo se enlazan sus archivos (https).
      */
     patch: operations["registrar_enlaces_api_v1_comprobantes__id_comprobante__enlaces_patch"];
+    trace?: never;
+  };
+  "/api/v1/comprobantes/{id_comprobante}/eliminar": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Eliminar un registro hecho por error
+     * @description Solo si nada depende del registro (pagos, notas de crédito, ajustes, detracción
+     *     registrada, borradores en curso). Su número queda libre para registrarlo de nuevo. Lo
+     *     emitido en SUNAT se corrige con una nota de crédito.
+     */
+    post: operations["eliminar_api_v1_comprobantes__id_comprobante__eliminar_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/detracciones": {
@@ -1678,14 +1728,7 @@ export interface components {
        * Tipo
        * @enum {string}
        */
-      tipo:
-        | "REDONDEO"
-        | "COMISION_BANCARIA"
-        | "DIFERENCIA_CAMBIO"
-        | "PENALIDAD"
-        | "COMPENSACION"
-        | "LIQUIDACION"
-        | "OTRO";
+      tipo: "REDONDEO" | "COMISION_BANCARIA" | "DIFERENCIA_CAMBIO" | "PENALIDAD" | "COMPENSACION" | "LIQUIDACION" | "OTRO";
       /**
        * Monto
        * @description En la moneda de la factura. Si se omite, se ajusta toda la diferencia.
@@ -1738,14 +1781,7 @@ export interface components {
        * Tipo
        * @enum {string}
        */
-      tipo:
-        | "REDONDEO"
-        | "COMISION_BANCARIA"
-        | "DIFERENCIA_CAMBIO"
-        | "PENALIDAD"
-        | "COMPENSACION"
-        | "LIQUIDACION"
-        | "OTRO";
+      tipo: "REDONDEO" | "COMISION_BANCARIA" | "DIFERENCIA_CAMBIO" | "PENALIDAD" | "COMPENSACION" | "LIQUIDACION" | "OTRO";
       /**
        * Naturaleza
        * @description FALTANTE reduce el saldo; EXCEDENTE reconoce un pago de más.
@@ -1908,6 +1944,11 @@ export interface components {
        * Format: date-time
        */
       creado_en: string;
+      /**
+       * Correccion De
+       * @description Número del comprobante que corrige, si es una corrección.
+       */
+      correccion_de?: string | null;
     };
     /** BorradorSalida */
     BorradorSalida: {
@@ -1969,6 +2010,8 @@ export interface components {
       cerrado_en: string | null;
       /** Motivo Descarte */
       motivo_descarte: string | null;
+      /** @description Solo si el borrador corrige un comprobante registrado. */
+      correccion?: components["schemas"]["CorreccionDelBorrador"] | null;
     };
     /** Calculo */
     Calculo: {
@@ -2311,6 +2354,21 @@ export interface components {
        */
       tope_pago: string;
     };
+    /**
+     * ComprobanteCambios
+     * @description Datos internos del registro: no alteran lo declarado a SUNAT.
+     */
+    ComprobanteCambios: {
+      /** Id Proyecto */
+      id_proyecto?: number | null;
+      /**
+       * Id Contrato
+       * @description Si cambia el proyecto y no se indica, el contrato del proyecto anterior se quita.
+       */
+      id_contrato?: number | null;
+      /** Observacion */
+      observacion?: string | null;
+    };
     /** ComprobanteDetalle */
     ComprobanteDetalle: {
       /** Serie */
@@ -2349,6 +2407,16 @@ export interface components {
       /** Moneda */
       moneda: string;
       /**
+       * Descripcion
+       * @description Primera línea del comprobante; «(+N)» si tiene más.
+       */
+      descripcion?: string | null;
+      /**
+       * Estado Cobranza
+       * @description Solo facturas: estado según su saldo único (Cobranzas).
+       */
+      estado_cobranza?: ("SIN_PAGO" | "PARCIAL" | "PAGADA" | "SOBREPAGADA" | "ANULADA") | null;
+      /**
        * Tipo Operacion
        * @description Catálogo SUNAT 51 (1001 sujeta a detracción).
        */
@@ -2383,6 +2451,16 @@ export interface components {
        * @description En una factura: las notas de crédito que la modifican.
        */
       notas_credito?: components["schemas"]["ComprobanteVinculado"][];
+      /**
+       * Bloqueos
+       * @description Lo que impide corregir o eliminar el registro (pagos, notas, ajustes, detracción registrada, borradores en curso). Vacío: se puede corregir o eliminar.
+       */
+      bloqueos?: string[];
+      /**
+       * Id Borrador Correccion
+       * @description Borrador de corrección en curso, si lo hay.
+       */
+      id_borrador_correccion?: number | null;
       /** Numero Comprobante */
       readonly numero_comprobante: string;
     };
@@ -2423,6 +2501,16 @@ export interface components {
       total: string | null;
       /** Moneda */
       moneda: string;
+      /**
+       * Descripcion
+       * @description Primera línea del comprobante; «(+N)» si tiene más.
+       */
+      descripcion?: string | null;
+      /**
+       * Estado Cobranza
+       * @description Solo facturas: estado según su saldo único (Cobranzas).
+       */
+      estado_cobranza?: ("SIN_PAGO" | "PARCIAL" | "PAGADA" | "SOBREPAGADA" | "ANULADA") | null;
       /** Numero Comprobante */
       readonly numero_comprobante: string;
     };
@@ -2704,6 +2792,36 @@ export interface components {
        * @description Adendas y modificatorias de un contrato principal.
        */
       modificaciones?: components["schemas"]["ContratoSalida"][];
+    };
+    /**
+     * CorreccionDelBorrador
+     * @description El borrador corrige un comprobante registrado: al emitirse lo reemplaza.
+     */
+    CorreccionDelBorrador: {
+      /**
+       * Id Comprobante
+       * @description Registro que se reemplazará (null cuando la corrección ya se emitió).
+       */
+      id_comprobante: number | null;
+      /**
+       * Numero Comprobante
+       * @description Número que conserva la corrección.
+       */
+      numero_comprobante: string | null;
+      /**
+       * Fecha Emision
+       * @description Fecha del registro original: la de la corrección, salvo que se cambie.
+       */
+      fecha_emision: string | null;
+      /** Motivo */
+      motivo: string;
+    };
+    /** CorreccionEntrada */
+    CorreccionEntrada: {
+      /** Id Comprobante */
+      id_comprobante: number;
+      /** Motivo */
+      motivo: string;
     };
     /** Credenciales */
     Credenciales: {
@@ -4018,27 +4136,7 @@ export interface components {
      * Permiso
      * @enum {string}
      */
-    Permiso:
-      | "usuarios:gestionar"
-      | "parametros:gestionar"
-      | "auditoria:leer"
-      | "clientes:leer"
-      | "clientes:escribir"
-      | "proyectos:leer"
-      | "proyectos:escribir"
-      | "comprobantes:leer"
-      | "comprobantes:borrador"
-      | "comprobantes:emitir"
-      | "comprobantes:anular"
-      | "detracciones:leer"
-      | "detracciones:gestionar"
-      | "cobranzas:leer"
-      | "cobranzas:registrar"
-      | "conciliacion:gestionar"
-      | "ajustes:aprobar_menor"
-      | "ajustes:aprobar_mayor"
-      | "reportes:leer"
-      | "reportes:gerenciales";
+    Permiso: "usuarios:gestionar" | "parametros:gestionar" | "auditoria:leer" | "clientes:leer" | "clientes:escribir" | "proyectos:leer" | "proyectos:escribir" | "comprobantes:leer" | "comprobantes:borrador" | "comprobantes:emitir" | "comprobantes:anular" | "detracciones:leer" | "detracciones:gestionar" | "cobranzas:leer" | "cobranzas:registrar" | "conciliacion:gestionar" | "ajustes:aprobar_menor" | "ajustes:aprobar_mayor" | "reportes:leer" | "reportes:gerenciales";
     /** PermisoSalida */
     PermisoSalida: {
       /** Codigo */
@@ -4877,176 +4975,171 @@ export interface components {
   headers: never;
   pathItems: never;
 }
-export type AjusteCrear = components["schemas"]["AjusteCrear"];
-export type AjusteResumen = components["schemas"]["AjusteResumen"];
-export type AjusteSalida = components["schemas"]["AjusteSalida"];
-export type AlertasDetraccion = components["schemas"]["AlertasDetraccion"];
-export type AplicacionEntrada = components["schemas"]["AplicacionEntrada"];
-export type AplicacionSalida = components["schemas"]["AplicacionSalida"];
-export type Aplicaciones = components["schemas"]["Aplicaciones"];
-export type AsignacionPermisos = components["schemas"]["AsignacionPermisos"];
-export type AsignacionRoles = components["schemas"]["AsignacionRoles"];
-export type AsociacionCliente = components["schemas"]["AsociacionCliente"];
-export type BancoSalida = components["schemas"]["BancoSalida"];
-export type BorradorResumen = components["schemas"]["BorradorResumen"];
-export type BorradorSalida = components["schemas"]["BorradorSalida"];
-export type Calculo = components["schemas"]["Calculo"];
-export type CambioClave = components["schemas"]["CambioClave"];
-export type Cartera = components["schemas"]["Cartera"];
-export type ClienteActualizar = components["schemas"]["ClienteActualizar"];
-export type ClienteCartera = components["schemas"]["ClienteCartera"];
-export type ClienteCrear = components["schemas"]["ClienteCrear"];
-export type ClienteDelBorrador = components["schemas"]["ClienteDelBorrador"];
-export type ClienteDelProyecto = components["schemas"]["ClienteDelProyecto"];
-export type ClienteDetalle = components["schemas"]["ClienteDetalle"];
-export type ClienteEnComprobante = components["schemas"]["ClienteEnComprobante"];
-export type ClienteResumen = components["schemas"]["ClienteResumen"];
-export type CobranzaDetalle = components["schemas"]["CobranzaDetalle"];
-export type CobranzaSalida = components["schemas"]["CobranzaSalida"];
-export type ComprobanteDetalle = components["schemas"]["ComprobanteDetalle"];
-export type ComprobanteResumen = components["schemas"]["ComprobanteResumen"];
-export type ComprobanteVinculado = components["schemas"]["ComprobanteVinculado"];
-export type ConceptoEnComprobante = components["schemas"]["ConceptoEnComprobante"];
-export type ConceptoEntrada = components["schemas"]["ConceptoEntrada"];
-export type ConceptoSalida = components["schemas"]["ConceptoSalida"];
-export type Conciliacion = components["schemas"]["Conciliacion"];
-export type ConciliacionManual = components["schemas"]["ConciliacionManual"];
-export type Constancia = components["schemas"]["Constancia"];
-export type ContratoActualizar = components["schemas"]["ContratoActualizar"];
-export type ContratoCrear = components["schemas"]["ContratoCrear"];
-export type ContratoSalida = components["schemas"]["ContratoSalida"];
-export type Credenciales = components["schemas"]["Credenciales"];
-export type CronogramaVigente = components["schemas"]["CronogramaVigente"];
-export type CuentaEmpresaActualizar = components["schemas"]["CuentaEmpresaActualizar"];
-export type CuentaEmpresaCrear = components["schemas"]["CuentaEmpresaCrear"];
-export type CuentaEmpresaSalida = components["schemas"]["CuentaEmpresaSalida"];
-export type CuotaEnComprobante = components["schemas"]["CuotaEnComprobante"];
-export type CuotaEntrada = components["schemas"]["CuotaEntrada"];
-export type CuotaSalida = components["schemas"]["CuotaSalida"];
-export type DepositoActualizar = components["schemas"]["DepositoActualizar"];
-export type DepositoCrear = components["schemas"]["DepositoCrear"];
-export type DepositoDesdeMovimiento = components["schemas"]["DepositoDesdeMovimiento"];
-export type DepositoDetalle = components["schemas"]["DepositoDetalle"];
-export type DepositoSalida = components["schemas"]["DepositoSalida"];
-export type Descarte = components["schemas"]["Descarte"];
-export type Desconciliacion = components["schemas"]["Desconciliacion"];
-export type DetalleValidacion = components["schemas"]["DetalleValidacion"];
-export type DetraccionCalculada = components["schemas"]["DetraccionCalculada"];
-export type DetraccionEnComprobante = components["schemas"]["DetraccionEnComprobante"];
-export type DetraccionSalida = components["schemas"]["DetraccionSalida"];
-export type DireccionActualizar = components["schemas"]["DireccionActualizar"];
-export type DireccionCrear = components["schemas"]["DireccionCrear"];
-export type DireccionEnComprobante = components["schemas"]["DireccionEnComprobante"];
-export type DireccionResumen = components["schemas"]["DireccionResumen"];
-export type DocumentoContratoActualizar = components["schemas"]["DocumentoContratoActualizar"];
-export type DocumentoContratoCrear = components["schemas"]["DocumentoContratoCrear"];
-export type DocumentoContratoSalida = components["schemas"]["DocumentoContratoSalida"];
-export type Emision = components["schemas"]["Emision"];
-export type Enlaces = components["schemas"]["Enlaces"];
-export type EnlacesActualizar = components["schemas"]["EnlacesActualizar"];
-export type EstadoDeCuenta = components["schemas"]["EstadoDeCuenta"];
-export type EstadoListo = components["schemas"]["EstadoListo"];
-export type EstadoSalud = components["schemas"]["EstadoSalud"];
-export type EventoAuditoria = components["schemas"]["EventoAuditoria"];
-export type EvidenciaCancelacion = components["schemas"]["EvidenciaCancelacion"];
-export type Exclusion = components["schemas"]["Exclusion"];
-export type Experiencia = components["schemas"]["Experiencia"];
-export type FacturaBorrador = components["schemas"]["FacturaBorrador"];
-export type FacturaCartera = components["schemas"]["FacturaCartera"];
-export type FacturaModificada = components["schemas"]["FacturaModificada"];
-export type FacturaModificadaSalida = components["schemas"]["FacturaModificadaSalida"];
-export type FacturaPendiente = components["schemas"]["FacturaPendiente"];
-export type FeriadoCrear = components["schemas"]["FeriadoCrear"];
-export type FeriadoSalida = components["schemas"]["FeriadoSalida"];
-export type FilaExperiencia = components["schemas"]["FilaExperiencia"];
-export type ImportacionExtracto = components["schemas"]["ImportacionExtracto"];
-export type ImportacionMovimientos = components["schemas"]["ImportacionMovimientos"];
-export type LineaDelProyecto = components["schemas"]["LineaDelProyecto"];
-export type LineaServicioActualizar = components["schemas"]["LineaServicioActualizar"];
-export type LineaServicioCrear = components["schemas"]["LineaServicioCrear"];
-export type LineaServicioSalida = components["schemas"]["LineaServicioSalida"];
-export type MesGerencial = components["schemas"]["MesGerencial"];
-export type MonedaSalida = components["schemas"]["MonedaSalida"];
-export type MontoNombrado = components["schemas"]["MontoNombrado"];
-export type Motivo = components["schemas"]["Motivo"];
-export type MovimientoCuenta = components["schemas"]["MovimientoCuenta"];
-export type NoUbicada = components["schemas"]["NoUbicada"];
-export type NotaCreditoBorrador = components["schemas"]["NotaCreditoBorrador"];
-export type NotaCreditoEnComprobante = components["schemas"]["NotaCreditoEnComprobante"];
-export type Pagina_AjusteSalida_ = components["schemas"]["Pagina_AjusteSalida_"];
-export type Pagina_BorradorResumen_ = components["schemas"]["Pagina_BorradorResumen_"];
-export type Pagina_ClienteResumen_ = components["schemas"]["Pagina_ClienteResumen_"];
-export type Pagina_CobranzaSalida_ = components["schemas"]["Pagina_CobranzaSalida_"];
-export type Pagina_ComprobanteResumen_ = components["schemas"]["Pagina_ComprobanteResumen_"];
-export type Pagina_DepositoSalida_ = components["schemas"]["Pagina_DepositoSalida_"];
-export type Pagina_DetraccionSalida_ = components["schemas"]["Pagina_DetraccionSalida_"];
-export type Pagina_EventoAuditoria_ = components["schemas"]["Pagina_EventoAuditoria_"];
-export type Pagina_ProyectoResumen_ = components["schemas"]["Pagina_ProyectoResumen_"];
-export type Pagina_UsuarioDetalle_ = components["schemas"]["Pagina_UsuarioDetalle_"];
-export type ParametroActualizar = components["schemas"]["ParametroActualizar"];
-export type ParametroSalida = components["schemas"]["ParametroSalida"];
-export type PerfilUsuario = components["schemas"]["PerfilUsuario"];
-export type Permiso = components["schemas"]["Permiso"];
-export type PermisoSalida = components["schemas"]["PermisoSalida"];
-export type PermisosRol = components["schemas"]["PermisosRol"];
-export type Plazo = components["schemas"]["Plazo"];
-export type Problema = components["schemas"]["Problema"];
-export type ProyectoActualizar = components["schemas"]["ProyectoActualizar"];
-export type ProyectoCrear = components["schemas"]["ProyectoCrear"];
-export type ProyectoDetalle = components["schemas"]["ProyectoDetalle"];
-export type ProyectoEnComprobante = components["schemas"]["ProyectoEnComprobante"];
-export type ProyectoResumen = components["schemas"]["ProyectoResumen"];
-export type Reapertura = components["schemas"]["Reapertura"];
-export type Rechazo = components["schemas"]["Rechazo"];
-export type Reproceso = components["schemas"]["Reproceso"];
-export type RestablecimientoClave = components["schemas"]["RestablecimientoClave"];
-export type ResultadoExtracto = components["schemas"]["ResultadoExtracto"];
-export type ResultadoImportacion = components["schemas"]["ResultadoImportacion"];
-export type ResultadoReproceso = components["schemas"]["ResultadoReproceso"];
-export type ResumenConciliacion = components["schemas"]["ResumenConciliacion"];
-export type ResumenDetracciones = components["schemas"]["ResumenDetracciones"];
-export type ResumenEstado = components["schemas"]["ResumenEstado"];
-export type ResumenGerencial = components["schemas"]["ResumenGerencial"];
-export type RolCrear = components["schemas"]["RolCrear"];
-export type RolSalida = components["schemas"]["RolSalida"];
-export type SerieActualizar = components["schemas"]["SerieActualizar"];
-export type SerieCrear = components["schemas"]["SerieCrear"];
-export type SerieSalida = components["schemas"]["SerieSalida"];
-export type SesionIniciada = components["schemas"]["SesionIniciada"];
-export type SesionesCerradas = components["schemas"]["SesionesCerradas"];
-export type TasaCrear = components["schemas"]["TasaCrear"];
-export type TasaSalida = components["schemas"]["TasaSalida"];
-export type TipoComprobanteResumen = components["schemas"]["TipoComprobanteResumen"];
-export type TipoDocumento = components["schemas"]["TipoDocumento"];
-export type TipoEntregableActualizar = components["schemas"]["TipoEntregableActualizar"];
-export type TipoEntregableCrear = components["schemas"]["TipoEntregableCrear"];
-export type TipoEntregableSalida = components["schemas"]["TipoEntregableSalida"];
-export type TipoNotaCredito = components["schemas"]["TipoNotaCredito"];
-export type TokenEmitido = components["schemas"]["TokenEmitido"];
-export type TotalCartera = components["schemas"]["TotalCartera"];
-export type Totales = components["schemas"]["Totales"];
-export type Tramos = components["schemas"]["Tramos"];
-export type UbicacionSalida = components["schemas"]["UbicacionSalida"];
-export type UbigeoSalida = components["schemas"]["UbigeoSalida"];
-export type UsuarioActualizar = components["schemas"]["UsuarioActualizar"];
-export type UsuarioCrear = components["schemas"]["UsuarioCrear"];
-export type UsuarioDetalle = components["schemas"]["UsuarioDetalle"];
-export type app__schemas__comun__Pagina_MovimientoSalida___1 =
-  components["schemas"]["app__schemas__comun__Pagina_MovimientoSalida___1"];
-export type app__schemas__comun__Pagina_MovimientoSalida___2 =
-  components["schemas"]["app__schemas__comun__Pagina_MovimientoSalida___2"];
-export type app__schemas__conciliacion__MovimientoEntrada =
-  components["schemas"]["app__schemas__conciliacion__MovimientoEntrada"];
-export type app__schemas__conciliacion__MovimientoSalida =
-  components["schemas"]["app__schemas__conciliacion__MovimientoSalida"];
-export type app__schemas__conciliacion__ResultadoMovimiento =
-  components["schemas"]["app__schemas__conciliacion__ResultadoMovimiento"];
-export type app__schemas__detraccion__MovimientoEntrada =
-  components["schemas"]["app__schemas__detraccion__MovimientoEntrada"];
-export type app__schemas__detraccion__MovimientoSalida =
-  components["schemas"]["app__schemas__detraccion__MovimientoSalida"];
-export type app__schemas__detraccion__ResultadoMovimiento =
-  components["schemas"]["app__schemas__detraccion__ResultadoMovimiento"];
+export type AjusteCrear = components['schemas']['AjusteCrear'];
+export type AjusteResumen = components['schemas']['AjusteResumen'];
+export type AjusteSalida = components['schemas']['AjusteSalida'];
+export type AlertasDetraccion = components['schemas']['AlertasDetraccion'];
+export type AplicacionEntrada = components['schemas']['AplicacionEntrada'];
+export type AplicacionSalida = components['schemas']['AplicacionSalida'];
+export type Aplicaciones = components['schemas']['Aplicaciones'];
+export type AsignacionPermisos = components['schemas']['AsignacionPermisos'];
+export type AsignacionRoles = components['schemas']['AsignacionRoles'];
+export type AsociacionCliente = components['schemas']['AsociacionCliente'];
+export type BancoSalida = components['schemas']['BancoSalida'];
+export type BorradorResumen = components['schemas']['BorradorResumen'];
+export type BorradorSalida = components['schemas']['BorradorSalida'];
+export type Calculo = components['schemas']['Calculo'];
+export type CambioClave = components['schemas']['CambioClave'];
+export type Cartera = components['schemas']['Cartera'];
+export type ClienteActualizar = components['schemas']['ClienteActualizar'];
+export type ClienteCartera = components['schemas']['ClienteCartera'];
+export type ClienteCrear = components['schemas']['ClienteCrear'];
+export type ClienteDelBorrador = components['schemas']['ClienteDelBorrador'];
+export type ClienteDelProyecto = components['schemas']['ClienteDelProyecto'];
+export type ClienteDetalle = components['schemas']['ClienteDetalle'];
+export type ClienteEnComprobante = components['schemas']['ClienteEnComprobante'];
+export type ClienteResumen = components['schemas']['ClienteResumen'];
+export type CobranzaDetalle = components['schemas']['CobranzaDetalle'];
+export type CobranzaSalida = components['schemas']['CobranzaSalida'];
+export type ComprobanteCambios = components['schemas']['ComprobanteCambios'];
+export type ComprobanteDetalle = components['schemas']['ComprobanteDetalle'];
+export type ComprobanteResumen = components['schemas']['ComprobanteResumen'];
+export type ComprobanteVinculado = components['schemas']['ComprobanteVinculado'];
+export type ConceptoEnComprobante = components['schemas']['ConceptoEnComprobante'];
+export type ConceptoEntrada = components['schemas']['ConceptoEntrada'];
+export type ConceptoSalida = components['schemas']['ConceptoSalida'];
+export type Conciliacion = components['schemas']['Conciliacion'];
+export type ConciliacionManual = components['schemas']['ConciliacionManual'];
+export type Constancia = components['schemas']['Constancia'];
+export type ContratoActualizar = components['schemas']['ContratoActualizar'];
+export type ContratoCrear = components['schemas']['ContratoCrear'];
+export type ContratoSalida = components['schemas']['ContratoSalida'];
+export type CorreccionDelBorrador = components['schemas']['CorreccionDelBorrador'];
+export type CorreccionEntrada = components['schemas']['CorreccionEntrada'];
+export type Credenciales = components['schemas']['Credenciales'];
+export type CronogramaVigente = components['schemas']['CronogramaVigente'];
+export type CuentaEmpresaActualizar = components['schemas']['CuentaEmpresaActualizar'];
+export type CuentaEmpresaCrear = components['schemas']['CuentaEmpresaCrear'];
+export type CuentaEmpresaSalida = components['schemas']['CuentaEmpresaSalida'];
+export type CuotaEnComprobante = components['schemas']['CuotaEnComprobante'];
+export type CuotaEntrada = components['schemas']['CuotaEntrada'];
+export type CuotaSalida = components['schemas']['CuotaSalida'];
+export type DepositoActualizar = components['schemas']['DepositoActualizar'];
+export type DepositoCrear = components['schemas']['DepositoCrear'];
+export type DepositoDesdeMovimiento = components['schemas']['DepositoDesdeMovimiento'];
+export type DepositoDetalle = components['schemas']['DepositoDetalle'];
+export type DepositoSalida = components['schemas']['DepositoSalida'];
+export type Descarte = components['schemas']['Descarte'];
+export type Desconciliacion = components['schemas']['Desconciliacion'];
+export type DetalleValidacion = components['schemas']['DetalleValidacion'];
+export type DetraccionCalculada = components['schemas']['DetraccionCalculada'];
+export type DetraccionEnComprobante = components['schemas']['DetraccionEnComprobante'];
+export type DetraccionSalida = components['schemas']['DetraccionSalida'];
+export type DireccionActualizar = components['schemas']['DireccionActualizar'];
+export type DireccionCrear = components['schemas']['DireccionCrear'];
+export type DireccionEnComprobante = components['schemas']['DireccionEnComprobante'];
+export type DireccionResumen = components['schemas']['DireccionResumen'];
+export type DocumentoContratoActualizar = components['schemas']['DocumentoContratoActualizar'];
+export type DocumentoContratoCrear = components['schemas']['DocumentoContratoCrear'];
+export type DocumentoContratoSalida = components['schemas']['DocumentoContratoSalida'];
+export type Emision = components['schemas']['Emision'];
+export type Enlaces = components['schemas']['Enlaces'];
+export type EnlacesActualizar = components['schemas']['EnlacesActualizar'];
+export type EstadoDeCuenta = components['schemas']['EstadoDeCuenta'];
+export type EstadoListo = components['schemas']['EstadoListo'];
+export type EstadoSalud = components['schemas']['EstadoSalud'];
+export type EventoAuditoria = components['schemas']['EventoAuditoria'];
+export type EvidenciaCancelacion = components['schemas']['EvidenciaCancelacion'];
+export type Exclusion = components['schemas']['Exclusion'];
+export type Experiencia = components['schemas']['Experiencia'];
+export type FacturaBorrador = components['schemas']['FacturaBorrador'];
+export type FacturaCartera = components['schemas']['FacturaCartera'];
+export type FacturaModificada = components['schemas']['FacturaModificada'];
+export type FacturaModificadaSalida = components['schemas']['FacturaModificadaSalida'];
+export type FacturaPendiente = components['schemas']['FacturaPendiente'];
+export type FeriadoCrear = components['schemas']['FeriadoCrear'];
+export type FeriadoSalida = components['schemas']['FeriadoSalida'];
+export type FilaExperiencia = components['schemas']['FilaExperiencia'];
+export type ImportacionExtracto = components['schemas']['ImportacionExtracto'];
+export type ImportacionMovimientos = components['schemas']['ImportacionMovimientos'];
+export type LineaDelProyecto = components['schemas']['LineaDelProyecto'];
+export type LineaServicioActualizar = components['schemas']['LineaServicioActualizar'];
+export type LineaServicioCrear = components['schemas']['LineaServicioCrear'];
+export type LineaServicioSalida = components['schemas']['LineaServicioSalida'];
+export type MesGerencial = components['schemas']['MesGerencial'];
+export type MonedaSalida = components['schemas']['MonedaSalida'];
+export type MontoNombrado = components['schemas']['MontoNombrado'];
+export type Motivo = components['schemas']['Motivo'];
+export type MovimientoCuenta = components['schemas']['MovimientoCuenta'];
+export type NoUbicada = components['schemas']['NoUbicada'];
+export type NotaCreditoBorrador = components['schemas']['NotaCreditoBorrador'];
+export type NotaCreditoEnComprobante = components['schemas']['NotaCreditoEnComprobante'];
+export type Pagina_AjusteSalida_ = components['schemas']['Pagina_AjusteSalida_'];
+export type Pagina_BorradorResumen_ = components['schemas']['Pagina_BorradorResumen_'];
+export type Pagina_ClienteResumen_ = components['schemas']['Pagina_ClienteResumen_'];
+export type Pagina_CobranzaSalida_ = components['schemas']['Pagina_CobranzaSalida_'];
+export type Pagina_ComprobanteResumen_ = components['schemas']['Pagina_ComprobanteResumen_'];
+export type Pagina_DepositoSalida_ = components['schemas']['Pagina_DepositoSalida_'];
+export type Pagina_DetraccionSalida_ = components['schemas']['Pagina_DetraccionSalida_'];
+export type Pagina_EventoAuditoria_ = components['schemas']['Pagina_EventoAuditoria_'];
+export type Pagina_ProyectoResumen_ = components['schemas']['Pagina_ProyectoResumen_'];
+export type Pagina_UsuarioDetalle_ = components['schemas']['Pagina_UsuarioDetalle_'];
+export type ParametroActualizar = components['schemas']['ParametroActualizar'];
+export type ParametroSalida = components['schemas']['ParametroSalida'];
+export type PerfilUsuario = components['schemas']['PerfilUsuario'];
+export type Permiso = components['schemas']['Permiso'];
+export type PermisoSalida = components['schemas']['PermisoSalida'];
+export type PermisosRol = components['schemas']['PermisosRol'];
+export type Plazo = components['schemas']['Plazo'];
+export type Problema = components['schemas']['Problema'];
+export type ProyectoActualizar = components['schemas']['ProyectoActualizar'];
+export type ProyectoCrear = components['schemas']['ProyectoCrear'];
+export type ProyectoDetalle = components['schemas']['ProyectoDetalle'];
+export type ProyectoEnComprobante = components['schemas']['ProyectoEnComprobante'];
+export type ProyectoResumen = components['schemas']['ProyectoResumen'];
+export type Reapertura = components['schemas']['Reapertura'];
+export type Rechazo = components['schemas']['Rechazo'];
+export type Reproceso = components['schemas']['Reproceso'];
+export type RestablecimientoClave = components['schemas']['RestablecimientoClave'];
+export type ResultadoExtracto = components['schemas']['ResultadoExtracto'];
+export type ResultadoImportacion = components['schemas']['ResultadoImportacion'];
+export type ResultadoReproceso = components['schemas']['ResultadoReproceso'];
+export type ResumenConciliacion = components['schemas']['ResumenConciliacion'];
+export type ResumenDetracciones = components['schemas']['ResumenDetracciones'];
+export type ResumenEstado = components['schemas']['ResumenEstado'];
+export type ResumenGerencial = components['schemas']['ResumenGerencial'];
+export type RolCrear = components['schemas']['RolCrear'];
+export type RolSalida = components['schemas']['RolSalida'];
+export type SerieActualizar = components['schemas']['SerieActualizar'];
+export type SerieCrear = components['schemas']['SerieCrear'];
+export type SerieSalida = components['schemas']['SerieSalida'];
+export type SesionIniciada = components['schemas']['SesionIniciada'];
+export type SesionesCerradas = components['schemas']['SesionesCerradas'];
+export type TasaCrear = components['schemas']['TasaCrear'];
+export type TasaSalida = components['schemas']['TasaSalida'];
+export type TipoComprobanteResumen = components['schemas']['TipoComprobanteResumen'];
+export type TipoDocumento = components['schemas']['TipoDocumento'];
+export type TipoEntregableActualizar = components['schemas']['TipoEntregableActualizar'];
+export type TipoEntregableCrear = components['schemas']['TipoEntregableCrear'];
+export type TipoEntregableSalida = components['schemas']['TipoEntregableSalida'];
+export type TipoNotaCredito = components['schemas']['TipoNotaCredito'];
+export type TokenEmitido = components['schemas']['TokenEmitido'];
+export type TotalCartera = components['schemas']['TotalCartera'];
+export type Totales = components['schemas']['Totales'];
+export type Tramos = components['schemas']['Tramos'];
+export type UbicacionSalida = components['schemas']['UbicacionSalida'];
+export type UbigeoSalida = components['schemas']['UbigeoSalida'];
+export type UsuarioActualizar = components['schemas']['UsuarioActualizar'];
+export type UsuarioCrear = components['schemas']['UsuarioCrear'];
+export type UsuarioDetalle = components['schemas']['UsuarioDetalle'];
+export type app__schemas__comun__Pagina_MovimientoSalida___1 = components['schemas']['app__schemas__comun__Pagina_MovimientoSalida___1'];
+export type app__schemas__comun__Pagina_MovimientoSalida___2 = components['schemas']['app__schemas__comun__Pagina_MovimientoSalida___2'];
+export type app__schemas__conciliacion__MovimientoEntrada = components['schemas']['app__schemas__conciliacion__MovimientoEntrada'];
+export type app__schemas__conciliacion__MovimientoSalida = components['schemas']['app__schemas__conciliacion__MovimientoSalida'];
+export type app__schemas__conciliacion__ResultadoMovimiento = components['schemas']['app__schemas__conciliacion__ResultadoMovimiento'];
+export type app__schemas__detraccion__MovimientoEntrada = components['schemas']['app__schemas__detraccion__MovimientoEntrada'];
+export type app__schemas__detraccion__MovimientoSalida = components['schemas']['app__schemas__detraccion__MovimientoSalida'];
+export type app__schemas__detraccion__ResultadoMovimiento = components['schemas']['app__schemas__detraccion__ResultadoMovimiento'];
 export type $defs = Record<string, never>;
 export interface operations {
   vivo_salud_get: {
@@ -9422,9 +9515,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json":
-          | components["schemas"]["FacturaBorrador"]
-          | components["schemas"]["NotaCreditoBorrador"];
+        "application/json": components["schemas"]["FacturaBorrador"] | components["schemas"]["NotaCreditoBorrador"];
       };
     };
     responses: {
@@ -9449,6 +9540,80 @@ export interface operations {
       };
       /** @description Forbidden */
       403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+    };
+  };
+  corregir_api_v1_borradores_correcciones_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CorreccionEntrada"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BorradorSalida"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -9562,9 +9727,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json":
-          | components["schemas"]["FacturaBorrador"]
-          | components["schemas"]["NotaCreditoBorrador"];
+        "application/json": components["schemas"]["FacturaBorrador"] | components["schemas"]["NotaCreditoBorrador"];
       };
     };
     responses: {
@@ -9994,6 +10157,82 @@ export interface operations {
       };
     };
   };
+  actualizar_api_v1_comprobantes__id_comprobante__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id_comprobante: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ComprobanteCambios"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ComprobanteDetalle"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+    };
+  };
   registrar_enlaces_api_v1_comprobantes__id_comprobante__enlaces_patch: {
     parameters: {
       query?: never;
@@ -10017,6 +10256,80 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["ComprobanteDetalle"];
         };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Unprocessable Content */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": unknown;
+          "application/json": components["schemas"]["Problema"];
+        };
+      };
+    };
+  };
+  eliminar_api_v1_comprobantes__id_comprobante__eliminar_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id_comprobante: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Motivo"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Unauthorized */
       401: {
@@ -11477,17 +11790,7 @@ export interface operations {
       query?: {
         /** @description PENDIENTE: bandeja de aprobación. */
         estado?: ("PENDIENTE" | "APROBADA" | "RECHAZADA" | "ANULADA") | null;
-        tipo?:
-          | (
-              | "REDONDEO"
-              | "COMISION_BANCARIA"
-              | "DIFERENCIA_CAMBIO"
-              | "PENALIDAD"
-              | "COMPENSACION"
-              | "LIQUIDACION"
-              | "OTRO"
-            )
-          | null;
+        tipo?: ("REDONDEO" | "COMISION_BANCARIA" | "DIFERENCIA_CAMBIO" | "PENALIDAD" | "COMPENSACION" | "LIQUIDACION" | "OTRO") | null;
         id_comprobante?: number | null;
         id_contratante?: number | null;
         desde?: string | null;

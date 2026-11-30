@@ -21,5 +21,8 @@ const ast = await openapiTS(url, {
 const encabezado =
   "// Archivo generado por scripts/generar-tipos-api.mjs a partir del OpenAPI del backend.\n" +
   "// No editar a mano: ejecutar `npm run api:tipos`.\n\n";
-await writeFile("src/api/esquema.d.ts", encabezado + astToString(ast));
+// astToString indenta con 4 espacios; el repositorio usa 2 (así el diff muestra solo los cambios).
+const conDosEspacios = (texto) =>
+  texto.replace(/^((?: {4})+)/gm, (sangria) => " ".repeat(sangria.length / 2));
+await writeFile("src/api/esquema.d.ts", encabezado + conDosEspacios(astToString(ast)));
 process.stdout.write(`Tipos generados desde ${url.href}\n`);
