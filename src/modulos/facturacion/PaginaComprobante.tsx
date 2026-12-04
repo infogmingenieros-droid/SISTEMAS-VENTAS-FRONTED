@@ -27,7 +27,7 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { esErrorApi, mensajeDeError } from "@/api/errores";
@@ -43,7 +43,7 @@ import { ESTADOS_COBRANZA } from "@/modulos/cobranzas/consultas";
 import { DialogoBloqueado, DialogoDatosInternos } from "@/modulos/facturacion/AccionesComprobante";
 import { consultasFacturacion, nombreTipoNota } from "@/modulos/facturacion/consultas";
 import { aplanarContratos } from "@/modulos/facturacion/FormularioFactura";
-import { consultasProyectos, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
+import { consultasProyectos, nombreContrato } from "@/modulos/proyectos/consultas";
 import { NoEncontrada } from "@/modulos/sistema/NoEncontrada";
 import { usePermisos } from "@/sesion/permisos";
 import { multiplicar, sumar } from "@/utilidades/decimal";
@@ -166,9 +166,7 @@ function useContrato(idProyecto: number | null, idContrato: number | null): stri
   const contrato = aplanarContratos(proyecto.data?.contratos ?? []).find(
     (x) => x.id_contrato === idContrato,
   );
-  return contrato
-    ? `${contrato.numero_documento ?? "Sin número"} (${TIPOS_CONTRATO[contrato.tipo_contrato]})`
-    : `Contrato ${idContrato}`;
+  return contrato ? nombreContrato(contrato) : `Contrato ${idContrato}`;
 }
 
 /** Nombre de cada entregable del catálogo, para la columna «Código» del detalle. */
@@ -191,7 +189,11 @@ export function PaginaComprobante() {
   const navegar = useNavigate();
   const clienteConsultas = useQueryClient();
   const { tiene } = usePermisos();
-  const [dialogo, setDialogo] = useState<Dialogo>(null);
+  // «?accion=corregir» (desde los comprobantes de un proyecto) abre la corrección del registro.
+  const [parametros] = useSearchParams();
+  const [dialogo, setDialogo] = useState<Dialogo>(
+    parametros.get("accion") === "corregir" ? "corregir" : null,
+  );
   const consulta = useQuery(consultasFacturacion.comprobante(id));
   const entregables = useEntregables();
   const contrato = useContrato(
@@ -420,7 +422,7 @@ export function PaginaComprobante() {
               },
             ]}
           />
-          <Text size="xs" c="dimmed" fw={600} tt="uppercase" mt="md" mb={4}>
+          <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em" mt="md" mb={4}>
             Facturas modificadas
           </Text>
           {c.nota_credito.facturas.map((f) => (

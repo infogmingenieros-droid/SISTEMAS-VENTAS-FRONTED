@@ -55,6 +55,31 @@ export function sumar(valores: readonly (string | number)[], decimales = 2): str
   return aTexto(redondear(total, ESCALA, decimales), decimales);
 }
 
+/** a − b redondeado a `decimales` (por defecto 2). Si algún valor no es numérico → null. */
+export function restar(a: string | number, b: string | number, decimales = 2): string | null {
+  const x = aEscalado(a);
+  const y = aEscalado(b);
+  if (x === null || y === null) {
+    return null;
+  }
+  return aTexto(redondear(x - y, ESCALA, decimales), decimales);
+}
+
+/**
+ * Importe con IGV: base × (1 + porcentaje / 100), redondeado a 2 decimales (ROUND_HALF_UP).
+ * `porcentaje` es el de la tasa del sistema («18.00»). Valores no numéricos → null.
+ */
+export function conIgv(base: string | number, porcentaje: string | number): string | null {
+  const x = aEscalado(base);
+  const p = aEscalado(porcentaje);
+  if (x === null || p === null) {
+    return null;
+  }
+  // x × (100 + p) con escala 12 es, leído con escala 14, exactamente x × (1 + p / 100).
+  const producto = x * (100n * FACTOR + p);
+  return aTexto(redondear(producto, ESCALA * 2 + 2, 2), 2);
+}
+
 /** Valor para la API con hasta `decimales` decimales (cantidad 6, tipo de cambio 4…). */
 export function decimalParaApi(
   valor: string | number | null | undefined,

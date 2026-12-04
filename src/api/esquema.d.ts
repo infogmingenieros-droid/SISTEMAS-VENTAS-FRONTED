@@ -2406,6 +2406,10 @@ export interface components {
       total: string | null;
       /** Moneda */
       moneda: string;
+      /** Id Proyecto */
+      id_proyecto?: number | null;
+      /** Id Contrato */
+      id_contrato: number | null;
       /**
        * Descripcion
        * @description Primera línea del comprobante; «(+N)» si tiene más.
@@ -2432,8 +2436,6 @@ export interface components {
       cliente: components["schemas"]["ClienteEnComprobante"];
       direccion: components["schemas"]["DireccionEnComprobante"] | null;
       proyecto: components["schemas"]["ProyectoEnComprobante"] | null;
-      /** Id Contrato */
-      id_contrato: number | null;
       /** Conceptos */
       conceptos: components["schemas"]["ConceptoEnComprobante"][];
       /**
@@ -2501,6 +2503,13 @@ export interface components {
       total: string | null;
       /** Moneda */
       moneda: string;
+      /** Id Proyecto */
+      id_proyecto?: number | null;
+      /**
+       * Id Contrato
+       * @description Solo facturas: contrato o adenda al que se vincula.
+       */
+      id_contrato?: number | null;
       /**
        * Descripcion
        * @description Primera línea del comprobante; «(+N)» si tiene más.
@@ -2696,8 +2705,11 @@ export interface components {
        * @description Obligatorio en adendas y modificatorias.
        */
       id_contrato_padre?: number | null;
-      /** Numero Documento */
-      numero_documento: string;
+      /**
+       * Numero Documento
+       * @description Número del contrato, adenda u orden de servicio; vacío si el documento no tiene número.
+       */
+      numero_documento?: string | null;
       /** Objeto */
       objeto?: string | null;
       /** Fecha Suscripcion */
@@ -2772,6 +2784,26 @@ export interface components {
        * @description Principal: monto original más las variaciones de sus adendas activas.
        */
       importe_vigente: string | null;
+      /**
+       * Facturas
+       * @description Facturas vinculadas a este contrato (o adenda).
+       */
+      facturas: number;
+      /**
+       * Facturado Neto
+       * @description Total de esas facturas (en la moneda del contrato) menos lo que les acreditan las notas de crédito.
+       */
+      facturado_neto: string;
+      /**
+       * Facturado Acumulado
+       * @description Principal: lo facturado neto en el contrato y en sus adendas y modificatorias.
+       */
+      facturado_acumulado: string | null;
+      /**
+       * Saldo Por Facturar
+       * @description Principal: monto vigente menos lo facturado acumulado; negativo si se facturó más que el monto vigente.
+       */
+      saldo_por_facturar: string | null;
       /**
        * Moneda
        * @enum {string}
@@ -9960,6 +9992,8 @@ export interface operations {
         tipo?: ("01" | "07") | null;
         id_contratante?: number | null;
         id_proyecto?: number | null;
+        /** @description Facturas vinculadas a este contrato o adenda. */
+        id_contrato?: number | null;
         /** @description Fecha de emisión inicial. */
         desde?: string | null;
         /** @description Fecha de emisión final (inclusive). */

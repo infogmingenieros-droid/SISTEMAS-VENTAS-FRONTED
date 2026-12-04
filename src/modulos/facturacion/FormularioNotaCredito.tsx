@@ -294,7 +294,9 @@ export function FormularioNotaCredito({
     ? "Opcional: si la factura tiene sus líneas completas, la nota las copia."
     : v.codigo_tipo_nota === "13"
       ? "Opcional: la nota 13 no cambia importes; sus líneas van en 0.00."
-      : "Indique los importes que se reducen (sin IGV).";
+      : v.codigo_tipo_nota === "03"
+        ? "La nota 03 corrige la descripción: escriba el texto correcto (DICE / DEBE DECIR) con valor 0.00 y deje en 0.00 el importe afectado."
+        : "Indique los importes que se reducen (sin IGV).";
 
   return (
     <form
