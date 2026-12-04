@@ -9,6 +9,7 @@ import { ErrorDeCarga } from "@/diseno/ErrorDeCarga";
 import { useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { BotonesDescarga } from "@/modulos/reportes/descargar";
 import { formatearFecha, formatearMoneda } from "@/utilidades/formato";
 
@@ -63,9 +64,7 @@ export function PaginaEstadoCuenta() {
           <Text size="sm" fw={500}>
             {x.documento}
           </Text>
-          <Text size="xs" c="dimmed" lineClamp={1}>
-            {x.detalle}
-          </Text>
+          <TextoRecortado texto={x.detalle} lineas={1} vacio="" size="xs" c="dimmed" />
         </div>
       ),
     },

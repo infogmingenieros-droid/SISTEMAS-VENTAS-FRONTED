@@ -14,7 +14,7 @@ import {
 } from "@mantine/core";
 import { IconEdit, IconPlus, IconUnlink } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, resultado } from "@/api/cliente";
 import { esErrorApi } from "@/api/errores";
@@ -25,6 +25,10 @@ import { DatosDetalle } from "@/diseno/DatosDetalle";
 import { ErrorDeCarga } from "@/diseno/ErrorDeCarga";
 import { notificarError, notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
+import {
+  ComprobantesDelProyecto,
+  type FiltroComprobantes,
+} from "@/modulos/proyectos/ComprobantesDelProyecto";
 import { consultasProyectos, nombreUbicacion } from "@/modulos/proyectos/consultas";
 import { FormularioContrato } from "@/modulos/proyectos/FormularioContrato";
 import { FormularioDocumento } from "@/modulos/proyectos/FormularioDocumento";
@@ -88,6 +92,11 @@ export function PaginaProyecto() {
   const puedeEditar = tiene("proyectos:escribir");
   const clienteConsultas = useQueryClient();
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
+  const [filtroComprobantes, setFiltroComprobantes] = useState<FiltroComprobantes>({
+    idContrato: null,
+    desplazamiento: 0,
+  });
+  const seccionComprobantes = useRef<HTMLDivElement>(null);
   const consulta = useQuery(consultasProyectos.detalle(id));
 
   const desasociar = useMutation({
@@ -128,6 +137,11 @@ export function PaginaProyecto() {
           setDialogo({ tipo: "documento", contrato, documento }),
       }
     : null;
+
+  const verComprobantes = (contrato: ContratoSalida) => {
+    setFiltroComprobantes({ idContrato: contrato.id_contrato, desplazamiento: 0 });
+    seccionComprobantes.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
 
   const quitarCliente = async (idCliente: number, nombre: string) => {
     if (
@@ -257,9 +271,18 @@ export function PaginaProyecto() {
                 nombresClientes.get(contrato.id_contratante) ?? `Cliente ${contrato.id_contratante}`
               }
               acciones={acciones}
+              alVerComprobantes={verComprobantes}
             />
           ))
         )}
+      </Stack>
+
+      <Stack gap="sm" ref={seccionComprobantes} style={{ scrollMarginTop: 80 }}>
+        <ComprobantesDelProyecto
+          proyecto={proyecto}
+          filtro={filtroComprobantes}
+          alCambiarFiltro={setFiltroComprobantes}
+        />
       </Stack>
 
       <Modal

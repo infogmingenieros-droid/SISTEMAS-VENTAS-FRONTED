@@ -6,6 +6,7 @@ import { CampoFecha, SelectorCliente } from "@/diseno/campos";
 import { TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import {
   consultasCobranzas,
   ESTADOS_COBRANZA,
@@ -54,11 +55,7 @@ const COLUMNAS: ColumnaTabla<CobranzaSalida>[] = [
   {
     clave: "cliente",
     titulo: "Cliente",
-    celda: (c) => (
-      <Text size="sm" lineClamp={2}>
-        {c.cliente_razon_social}
-      </Text>
-    ),
+    celda: (c) => <TextoRecortado texto={c.cliente_razon_social} lineas={2} />,
   },
   {
     clave: "neto",

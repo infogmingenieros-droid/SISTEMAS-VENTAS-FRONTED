@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api, resultado } from "@/api/cliente";
 import { TAMANO_PAGINA } from "@/diseno/filtros";
+import { formatearFecha } from "@/utilidades/formato";
 
 export interface FiltrosProyectos {
   texto?: string;
@@ -49,6 +50,24 @@ export const TIPOS_CONTRATO = {
   ADENDA: "Adenda",
   MODIFICATORIA: "Modificatoria",
 } as const;
+
+/**
+ * Nombre de un contrato en listas y selectores: su número, o su tipo y fecha de suscripción
+ * si no tiene número (muchos contratos históricos no lo tienen).
+ */
+export function nombreContrato(c: {
+  numero_documento: string | null;
+  tipo_contrato: keyof typeof TIPOS_CONTRATO;
+  fecha_suscripcion?: string | null;
+}): string {
+  const tipo = TIPOS_CONTRATO[c.tipo_contrato];
+  if (c.numero_documento) {
+    return `${c.numero_documento} (${tipo})`;
+  }
+  return c.fecha_suscripcion
+    ? `${tipo} sin número, suscrito el ${formatearFecha(c.fecha_suscripcion)}`
+    : `${tipo} sin número`;
+}
 
 export const TIPOS_DOCUMENTO_CONTRATO = [
   { value: "INSTRUMENTO", label: "Contrato u orden de servicio firmada" },

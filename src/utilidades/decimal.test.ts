@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparar, decimalParaApi, multiplicar, sumar } from "@/utilidades/decimal";
+import { comparar, conIgv, decimalParaApi, multiplicar, restar, sumar } from "@/utilidades/decimal";
 
 describe("decimal exacto", () => {
   it("multiplica sin errores de punto flotante y redondea medio hacia arriba", () => {
@@ -22,6 +22,21 @@ describe("decimal exacto", () => {
     expect(decimalParaApi("1", 6)).toBe("1.000000");
     expect(decimalParaApi("", 2)).toBeNull();
     expect(decimalParaApi("1e3", 2)).toBeNull();
+  });
+
+  it("resta importes con signo", () => {
+    expect(restar("205182.14", "133664.45")).toBe("71517.69");
+    expect(restar("21717.08", "25626.16")).toBe("-3909.08");
+    expect(restar("x", 1)).toBeNull();
+  });
+
+  it("agrega el IGV a un monto pactado sin IGV, como los contratos históricos", () => {
+    expect(conIgv("11630.52", "18.00")).toBe("13724.01");
+    expect(conIgv("33410.52", "18")).toBe("39424.41");
+    expect(conIgv("39412.12", "18.00")).toBe("46506.30");
+    expect(conIgv("1.25", "18.00")).toBe("1.48");
+    expect(conIgv("-1.25", "18.00")).toBe("-1.48");
+    expect(conIgv("", "18.00")).toBeNull();
   });
 
   it("compara importes", () => {

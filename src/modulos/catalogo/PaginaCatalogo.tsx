@@ -77,7 +77,7 @@ function TarjetaLinea({
             {linea.descripcion}
           </Text>
         )}
-        <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+        <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em">
           Tipos de entregable
         </Text>
         <Group gap={6}>

@@ -9,6 +9,7 @@ import { SelectorCliente } from "@/diseno/campos";
 import { TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { ESTADOS_COBRANZA } from "@/modulos/cobranzas/consultas";
 import { consultasFacturacion } from "@/modulos/facturacion/consultas";
 import { usePermisos } from "@/sesion/permisos";
@@ -21,7 +22,8 @@ const TIPOS = [
   { value: "todos", label: "Todos" },
 ] as const;
 
-function Estado({ c }: { c: ComprobanteResumen }) {
+/** Estado de un comprobante en las listas: la cobranza de la factura o «Nota de crédito». */
+export function EstadoComprobante({ c }: { c: ComprobanteResumen }) {
   if (c.codigo_sunat === "07") {
     return (
       <Badge variant="outline" radius="sm" color="orange">
@@ -43,7 +45,12 @@ const COLUMNAS: ColumnaTabla<ComprobanteResumen>[] = [
     titulo: "Número",
     ancho: 140,
     celda: (c) => (
-      <Anchor component={Link} to={`/comprobantes/${c.id_comprobante}`} fw={600}>
+      <Anchor
+        component={Link}
+        to={`/comprobantes/${c.id_comprobante}`}
+        fw={600}
+        style={{ whiteSpace: "nowrap" }}
+      >
         {c.numero_comprobante}
       </Anchor>
     ),
@@ -54,9 +61,7 @@ const COLUMNAS: ColumnaTabla<ComprobanteResumen>[] = [
     titulo: "Cliente",
     celda: (c) => (
       <div>
-        <Text size="sm" lineClamp={1}>
-          {c.cliente_razon_social}
-        </Text>
+        <TextoRecortado texto={c.cliente_razon_social} lineas={1} />
         <Text size="xs" c="dimmed">
           {c.cliente_numero_documento}
         </Text>
@@ -67,11 +72,7 @@ const COLUMNAS: ColumnaTabla<ComprobanteResumen>[] = [
     clave: "descripcion",
     titulo: "Descripción",
     visibleDesde: "md",
-    celda: (c) => (
-      <Text size="sm" lineClamp={2} c={c.descripcion ? undefined : "dimmed"}>
-        {c.descripcion ?? "Sin líneas registradas"}
-      </Text>
-    ),
+    celda: (c) => <TextoRecortado texto={c.descripcion} vacio="Sin líneas registradas" />,
   },
   {
     clave: "valor",
@@ -96,7 +97,7 @@ const COLUMNAS: ColumnaTabla<ComprobanteResumen>[] = [
     ancho: 130,
     celda: (c) => formatearMoneda(c.total, c.moneda),
   },
-  { clave: "estado", titulo: "Estado", ancho: 130, celda: (c) => <Estado c={c} /> },
+  { clave: "estado", titulo: "Estado", ancho: 150, celda: (c) => <EstadoComprobante c={c} /> },
 ];
 
 /** Rango de fechas del mes elegido (YYYY-MM), o sin rango. */

@@ -19,7 +19,7 @@ import type { ComprobanteDetalle } from "@/api/esquema";
 import { cambiosDe, textoOpcional } from "@/diseno/formularios";
 import { notificarExito } from "@/diseno/notificaciones";
 import { aplanarContratos } from "@/modulos/facturacion/FormularioFactura";
-import { consultasProyectos, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
+import { consultasProyectos, nombreContrato } from "@/modulos/proyectos/consultas";
 
 /** Por qué no se puede corregir ni eliminar el registro (pagos, notas, ajustes…). */
 export function Bloqueos({ bloqueos }: { bloqueos: readonly string[] }) {
@@ -133,7 +133,11 @@ export function DialogoDatosInternos({
         }),
       ),
     onSuccess: async () => {
-      await clienteConsultas.invalidateQueries({ queryKey: ["comprobantes"] });
+      // El contrato vinculado cambia lo facturado de los contratos del proyecto.
+      await Promise.all([
+        clienteConsultas.invalidateQueries({ queryKey: ["comprobantes"] }),
+        clienteConsultas.invalidateQueries({ queryKey: consultasProyectos.todas }),
+      ]);
       notificarExito("Los datos del registro quedaron guardados.");
       alCerrar();
     },
@@ -168,7 +172,7 @@ export function DialogoDatosInternos({
         nothingFoundMessage="Sin contratos del cliente en el proyecto"
         data={contratos.map((c) => ({
           value: String(c.id_contrato),
-          label: `${c.numero_documento ?? "Sin número"} (${TIPOS_CONTRATO[c.tipo_contrato]})`,
+          label: nombreContrato(c),
         }))}
         value={valores.id_contrato}
         onChange={(id_contrato) => setValores({ ...valores, id_contrato })}

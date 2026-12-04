@@ -1,19 +1,30 @@
 import {
   ActionIcon,
+  Anchor,
   Badge,
   Button,
   Card,
   Divider,
   Group,
+  Progress,
   Stack,
   Text,
   Tooltip,
 } from "@mantine/core";
-import { IconEdit, IconExternalLink, IconFilePlus, IconPlus } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconEdit,
+  IconExternalLink,
+  IconFilePlus,
+  IconPlus,
+  IconReceipt,
+} from "@tabler/icons-react";
 import type { ContratoSalida, DocumentoContratoSalida } from "@/api/esquema";
 import { DatosDetalle } from "@/diseno/DatosDetalle";
 import { InsigniaActivo } from "@/diseno/Insignias";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { nombreTipoDocumentoContrato, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
+import { comparar } from "@/utilidades/decimal";
 import { formatearFecha, formatearMoneda } from "@/utilidades/formato";
 
 export interface AccionesContrato {
@@ -45,15 +56,18 @@ function Documentos({
             <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>
               {nombreTipoDocumentoContrato(documento.tipo_documento)}
             </Text>
-            <Text size="sm" c="dimmed" truncate>
-              {[
+            <TextoRecortado
+              c="dimmed"
+              lineas={1}
+              vacio=""
+              texto={[
                 documento.numero_documento,
                 formatearFecha(documento.fecha_documento),
                 documento.observacion,
               ]
                 .filter((parte) => parte && parte !== "—")
                 .join(" · ")}
-            </Text>
+            />
             {!documento.activo && (
               <InsigniaActivo activo={false} size="xs" textos={["Vigente", "De baja"]} />
             )}
@@ -89,15 +103,132 @@ function Documentos({
   );
 }
 
+function textoFacturas(cantidad: number): string {
+  return cantidad === 1 ? "1 factura" : `${cantidad} facturas`;
+}
+
+/**
+ * Avance de la facturación del contrato principal: lo facturado (neto de notas de crédito, con
+ * sus adendas) frente al monto vigente, y el saldo por facturar o lo facturado de más.
+ */
+function AvanceFacturacion({
+  contrato,
+  alVerComprobantes,
+}: {
+  contrato: ContratoSalida;
+  alVerComprobantes?: (contrato: ContratoSalida) => void;
+}) {
+  const modificaciones = contrato.modificaciones ?? [];
+  const facturas = contrato.facturas + modificaciones.reduce((n, m) => n + m.facturas, 0);
+  const facturado = contrato.facturado_acumulado ?? contrato.facturado_neto;
+  const vigente = contrato.importe_vigente;
+  const saldo = contrato.saldo_por_facturar;
+  const excedido = saldo !== null && comparar(saldo, 0) === -1;
+  // Solo para dibujar la barra: los importes se muestran con su valor exacto.
+  const avance =
+    vigente !== null && Number(vigente) > 0
+      ? Math.min(100, (Number(facturado) / Number(vigente)) * 100)
+      : 0;
+  return (
+    <Stack gap={6} mt="md">
+      <Group justify="space-between" gap="xs">
+        <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em">
+          Facturación
+        </Text>
+        {alVerComprobantes && facturas > 0 && (
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            leftSection={<IconReceipt size={14} />}
+            onClick={() => alVerComprobantes(contrato)}
+          >
+            Ver comprobantes ({textoFacturas(facturas)})
+          </Button>
+        )}
+      </Group>
+      {facturas === 0 ? (
+        <Text size="sm" c="dimmed">
+          Aún no hay facturas vinculadas a este contrato.
+          {vigente !== null && ` Saldo por facturar: ${formatearMoneda(vigente, contrato.moneda)}.`}
+        </Text>
+      ) : (
+        <>
+          <Group justify="space-between" gap="xs" align="baseline">
+            <Text size="sm">
+              Facturado (neto de notas de crédito):{" "}
+              <Text span fw={700} className="gm-numero">
+                {formatearMoneda(facturado, contrato.moneda)}
+              </Text>
+              {vigente !== null && (
+                <Text span c="dimmed" className="gm-numero">
+                  {" "}
+                  de {formatearMoneda(vigente, contrato.moneda)}
+                </Text>
+              )}
+            </Text>
+            {vigente !== null && (
+              <Text size="sm" c="dimmed" className="gm-numero">
+                {Math.round((Number(facturado) / Math.max(Number(vigente), 0.01)) * 100)} %
+              </Text>
+            )}
+          </Group>
+          {vigente !== null && (
+            <Progress
+              value={avance}
+              size="sm"
+              radius="xl"
+              color={excedido ? "orange" : undefined}
+              aria-label="Avance de la facturación del contrato"
+            />
+          )}
+          {saldo === null ? (
+            <Text size="sm" c="dimmed">
+              Registre el importe del contrato para ver el saldo por facturar.
+            </Text>
+          ) : excedido ? (
+            <Group gap={6} wrap="nowrap" align="flex-start">
+              <IconAlertTriangle
+                size={16}
+                color="var(--mantine-color-orange-7)"
+                style={{ flexShrink: 0, marginTop: 2 }}
+                aria-hidden
+              />
+              <Text size="sm">
+                <Text span fw={700} c="orange.8">
+                  Facturado de más:{" "}
+                </Text>
+                <Text span fw={700} className="gm-numero">
+                  {formatearMoneda(saldo.replace("-", ""), contrato.moneda)}
+                </Text>{" "}
+                sobre el monto vigente. Revise si falta registrar una adenda.
+              </Text>
+            </Group>
+          ) : (
+            <Text size="sm">
+              Saldo por facturar:{" "}
+              <Text span fw={700} className="gm-numero">
+                {formatearMoneda(saldo, contrato.moneda)}
+              </Text>
+            </Text>
+          )}
+        </>
+      )}
+    </Stack>
+  );
+}
+
 /** Un contrato principal con sus adendas o modificatorias y los documentos de cada uno. */
 export function TarjetaContrato({
   contrato,
   cliente,
   acciones,
+  alVerComprobantes,
 }: {
   contrato: ContratoSalida;
   cliente: string;
   acciones: AccionesContrato | null;
+  /** Muestra los comprobantes vinculados al contrato (o a una de sus adendas). */
+  alVerComprobantes?: (contrato: ContratoSalida) => void;
 }) {
   const modificaciones = contrato.modificaciones ?? [];
   return (
@@ -105,7 +236,9 @@ export function TarjetaContrato({
       <Group justify="space-between" align="flex-start" gap="sm">
         <div>
           <Group gap="xs">
-            <Text fw={700}>{contrato.numero_documento ?? "Sin número"}</Text>
+            <Text fw={600} ff="heading">
+              {contrato.numero_documento ?? "Sin número"}
+            </Text>
             <Badge variant="light" radius="sm">
               {TIPOS_CONTRATO[contrato.tipo_contrato]}
             </Badge>
@@ -155,13 +288,13 @@ export function TarjetaContrato({
         columnas={4}
         datos={[
           {
-            etiqueta: "Importe total",
+            etiqueta: "Importe total (incluye IGV)",
             valor: formatearMoneda(contrato.importe_total, contrato.moneda),
           },
           {
-            etiqueta: "Monto vigente",
+            etiqueta: "Monto vigente (incluye IGV)",
             valor: (
-              <Text fw={700} size="sm">
+              <Text fw={700} size="sm" className="gm-numero">
                 {formatearMoneda(contrato.importe_vigente, contrato.moneda)}
               </Text>
             ),
@@ -187,14 +320,15 @@ export function TarjetaContrato({
             : []),
         ]}
       />
-      <Text size="xs" c="dimmed" fw={600} tt="uppercase" mt="md" mb={6}>
+      <AvanceFacturacion contrato={contrato} alVerComprobantes={alVerComprobantes} />
+      <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em" mt="md" mb={6}>
         Documentos
       </Text>
       <Documentos contrato={contrato} acciones={acciones} />
 
       {modificaciones.length > 0 && (
         <>
-          <Text size="xs" c="dimmed" fw={600} tt="uppercase" mt="lg" mb={6}>
+          <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em" mt="lg" mb={6}>
             Adendas y modificatorias
           </Text>
           <Stack gap="sm">
@@ -252,9 +386,23 @@ export function TarjetaContrato({
                     {adenda.objeto}
                   </Text>
                 )}
-                <Text size="xs" c="dimmed" mt={4}>
-                  Suscripción: {formatearFecha(adenda.fecha_suscripcion)}
-                </Text>
+                <Group gap="xs" mt={4} justify="space-between">
+                  <Text size="xs" c="dimmed">
+                    Suscripción: {formatearFecha(adenda.fecha_suscripcion)}
+                    {adenda.facturas > 0 &&
+                      ` · Facturado: ${formatearMoneda(adenda.facturado_neto, adenda.moneda)} (${textoFacturas(adenda.facturas)})`}
+                  </Text>
+                  {alVerComprobantes && adenda.facturas > 0 && (
+                    <Anchor
+                      component="button"
+                      type="button"
+                      size="xs"
+                      onClick={() => alVerComprobantes(adenda)}
+                    >
+                      Ver sus comprobantes
+                    </Anchor>
+                  )}
+                </Group>
                 <Stack mt="xs">
                   <Documentos contrato={adenda} acciones={acciones} />
                 </Stack>
@@ -265,7 +413,8 @@ export function TarjetaContrato({
       )}
       {modificaciones.length > 0 && (
         <Text size="xs" c="dimmed" mt="md">
-          Monto vigente = importe total + variaciones de las adendas vigentes.
+          Monto vigente = importe total + variaciones de las adendas vigentes. Lo facturado suma las
+          facturas del contrato y de sus adendas, menos sus notas de crédito.
         </Text>
       )}
     </Card>

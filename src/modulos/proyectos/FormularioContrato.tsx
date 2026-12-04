@@ -1,26 +1,31 @@
 import {
   Alert,
+  Anchor,
   Button,
+  Card,
   Checkbox,
   Group,
   NumberInput,
   Select,
   SimpleGrid,
   Stack,
+  Text,
   Textarea,
   TextInput,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
 import type { ContratoSalida, ProyectoDetalle } from "@/api/esquema";
+import { consultasReferencia } from "@/api/referencias";
 import { CampoFecha, CampoMonto, MONEDAS } from "@/diseno/campos";
 import { cambiosDe, erroresPorCampo, textoOpcional } from "@/diseno/formularios";
-import { consultasProyectos, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
-import { formatearMoneda } from "@/utilidades/formato";
+import { consultasProyectos, nombreContrato, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
+import { conIgv } from "@/utilidades/decimal";
+import { formatearFecha, formatearMoneda, hoyEnLima } from "@/utilidades/formato";
 import { montoParaApi, montoParaCampo, type ValorNumerico } from "@/utilidades/montos";
 
 type TipoContrato = keyof typeof TIPOS_CONTRATO;
@@ -46,11 +51,7 @@ const esquema = z
   .object({
     id_contratante: z.string({ error: "Seleccione el cliente." }).nullable(),
     tipo_contrato: z.enum(["PRINCIPAL", "ADENDA", "MODIFICATORIA"]),
-    numero_documento: z
-      .string()
-      .trim()
-      .min(1, { error: "Ingrese el número del contrato u orden de servicio." })
-      .max(150, { error: "Máximo 150 caracteres." }),
+    numero_documento: z.string().trim().max(150, { error: "Máximo 150 caracteres." }),
     objeto: z.string().max(2000, { error: "Máximo 2000 caracteres." }),
     fecha_suscripcion: z.string().nullable(),
     fecha_inicio: z.string().nullable(),
@@ -97,6 +98,81 @@ const CODIGOS_POR_CAMPO = {
   CONSORCIO_INCOMPLETO: "nombre_consorcio",
   MONEDA_DISTINTA: "moneda",
 };
+
+/**
+ * Calcula el importe con IGV a partir del monto pactado «más IGV» (frecuente en los contratos
+ * históricos), con la tasa vigente en la fecha del contrato y aritmética decimal exacta.
+ */
+function CalculadoraIgv({
+  fecha,
+  moneda,
+  conSigno,
+  alAplicar,
+}: {
+  fecha: string;
+  moneda: string;
+  conSigno: boolean;
+  alAplicar: (importe: string) => void;
+}) {
+  const [abierta, setAbierta] = useState(false);
+  const [base, setBase] = useState<ValorNumerico>("");
+  const tasa = useQuery({ ...consultasReferencia.tasaIgv(fecha), enabled: abierta });
+  if (!abierta) {
+    return (
+      <Anchor component="button" type="button" size="sm" onClick={() => setAbierta(true)}>
+        ¿El contrato indica el monto «más IGV»? Calcular el importe con IGV
+      </Anchor>
+    );
+  }
+  const porcentaje = tasa.data?.porcentaje;
+  const baseApi = montoParaApi(base);
+  const total = porcentaje && baseApi ? conIgv(baseApi, porcentaje) : null;
+  return (
+    <Card withBorder padding="sm" bg="var(--mantine-color-default-hover)">
+      <Group align="flex-end" gap="sm">
+        <CampoMonto
+          label="Monto sin IGV"
+          moneda={moneda}
+          allowNegative={conSigno}
+          value={base}
+          onChange={setBase}
+          w={200}
+          data-autofocus
+        />
+        <Stack gap={2} style={{ flex: 1, minWidth: 180 }}>
+          <Text size="xs" c="dimmed">
+            {tasa.isError
+              ? "No se pudo obtener la tasa del IGV."
+              : porcentaje
+                ? `Con IGV (${Number(porcentaje)} % vigente al ${formatearFecha(fecha)})`
+                : "Consultando la tasa del IGV…"}
+          </Text>
+          <Text fw={700} className="gm-numero">
+            {total ? formatearMoneda(total, moneda) : "—"}
+          </Text>
+        </Stack>
+        <Group gap="xs">
+          <Button variant="default" size="xs" onClick={() => setAbierta(false)}>
+            Cerrar
+          </Button>
+          <Button
+            size="xs"
+            disabled={total === null}
+            onClick={() => {
+              if (total) {
+                alAplicar(total);
+                setAbierta(false);
+                setBase("");
+              }
+            }}
+          >
+            Usar este importe
+          </Button>
+        </Group>
+      </Group>
+    </Card>
+  );
+}
 
 /**
  * Contrato principal, adenda o modificatoria de un proyecto. El principal registra el
@@ -148,7 +224,7 @@ export function FormularioContrato({
   const guardar = useMutation({
     mutationFn: (v: ValoresContrato) => {
       const comunes = {
-        numero_documento: v.numero_documento.trim(),
+        numero_documento: textoOpcional(v.numero_documento),
         objeto: textoOpcional(v.objeto),
         fecha_suscripcion: v.fecha_suscripcion,
         fecha_inicio: v.fecha_inicio,
@@ -177,7 +253,7 @@ export function FormularioContrato({
         );
       }
       const antes = {
-        numero_documento: contrato.numero_documento ?? "",
+        numero_documento: contrato.numero_documento,
         objeto: contrato.objeto,
         fecha_suscripcion: contrato.fecha_suscripcion,
         fecha_inicio: contrato.fecha_inicio,
@@ -239,10 +315,10 @@ export function FormularioContrato({
         )}
         {principal && (
           <Alert color="blue" variant="light">
-            {TIPOS_CONTRATO[valores.tipo_contrato]} del contrato {principal.numero_documento}
+            {TIPOS_CONTRATO[valores.tipo_contrato]} de {nombreContrato(principal)}.
             {principal.importe_vigente &&
-              ` (monto vigente ${formatearMoneda(principal.importe_vigente, principal.moneda)})`}
-            . La moneda y el consorcio se heredan del principal.
+              ` Monto vigente: ${formatearMoneda(principal.importe_vigente, principal.moneda)}.`}{" "}
+            La moneda y el consorcio se heredan del principal.
           </Alert>
         )}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -272,7 +348,7 @@ export function FormularioContrato({
         </SimpleGrid>
         <TextInput
           label="Número del contrato u orden de servicio"
-          withAsterisk
+          description="Déjelo vacío si el contrato (por ejemplo, uno histórico) no tiene número."
           key={formulario.key("numero_documento")}
           {...formulario.getInputProps("numero_documento")}
         />
@@ -311,7 +387,7 @@ export function FormularioContrato({
           />
           {esPrincipal ? (
             <CampoMonto
-              label="Importe total"
+              label="Importe total (incluye IGV)"
               moneda={valores.moneda}
               allowNegative={false}
               key={formulario.key("importe_total")}
@@ -319,7 +395,7 @@ export function FormularioContrato({
             />
           ) : (
             <CampoMonto
-              label="Variación del monto"
+              label="Variación del monto (incluye IGV)"
               description="Positiva si es un adicional, negativa si es una reducción; vacía si no cambia el monto."
               moneda={valores.moneda}
               key={formulario.key("variacion_importe")}
@@ -327,6 +403,17 @@ export function FormularioContrato({
             />
           )}
         </SimpleGrid>
+        <CalculadoraIgv
+          fecha={valores.fecha_suscripcion || valores.fecha_inicio || hoyEnLima()}
+          moneda={valores.moneda}
+          conSigno={!esPrincipal}
+          alAplicar={(importe) =>
+            formulario.setFieldValue(
+              esPrincipal ? "importe_total" : "variacion_importe",
+              montoParaCampo(importe),
+            )
+          }
+        />
         {esPrincipal && (
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <TextInput

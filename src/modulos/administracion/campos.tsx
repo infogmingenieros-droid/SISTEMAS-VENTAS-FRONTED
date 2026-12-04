@@ -115,7 +115,7 @@ export function CasillasPermisos({
       <Stack gap="md">
         {agruparPorModulo(disponibles).map(([modulo, lista]) => (
           <div key={modulo}>
-            <Text size="xs" c="dimmed" fw={700} tt="uppercase" mb={6}>
+            <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em" mb={6}>
               {modulo}
             </Text>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">

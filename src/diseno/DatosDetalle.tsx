@@ -13,10 +13,10 @@ export function DatosDetalle({
     <SimpleGrid cols={{ base: 1, sm: 2, lg: columnas }} spacing="lg" verticalSpacing="md">
       {datos.map(({ etiqueta, valor }) => (
         <Stack key={etiqueta} gap={2}>
-          <Text size="xs" c="dimmed" fw={600} tt="uppercase" style={{ letterSpacing: "0.04em" }}>
+          <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em">
             {etiqueta}
           </Text>
-          <Text size="sm" component="div">
+          <Text size="sm" component="div" className="gm-valor-ficha">
             {valor === null || valor === undefined || valor === "" ? "—" : valor}
           </Text>
         </Stack>

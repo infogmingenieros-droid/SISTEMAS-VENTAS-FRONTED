@@ -7,6 +7,7 @@ import { CampoFecha, SelectorCliente } from "@/diseno/campos";
 import { useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { GraficoAntiguedad } from "@/modulos/inicio/graficos";
 import { BotonesDescarga } from "@/modulos/reportes/descargar";
 import { formatearEntero, formatearFecha, formatearMoneda, hoyEnLima } from "@/utilidades/formato";
@@ -73,11 +74,7 @@ const POR_FACTURA: ColumnaTabla<FacturaCartera>[] = [
   {
     clave: "cliente",
     titulo: "Cliente",
-    celda: (f) => (
-      <Text size="sm" lineClamp={1}>
-        {f.cliente_razon_social}
-      </Text>
-    ),
+    celda: (f) => <TextoRecortado texto={f.cliente_razon_social} lineas={1} />,
   },
   {
     clave: "emision",

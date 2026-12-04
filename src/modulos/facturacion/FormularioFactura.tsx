@@ -12,12 +12,14 @@ import {
   Title,
 } from "@mantine/core";
 import { schemaResolver, type UseFormReturnType, useForm } from "@mantine/form";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
 import type { BorradorSalida, ContratoSalida } from "@/api/esquema";
+import { consultasReferencia } from "@/api/referencias";
 import { CampoMonto, MONEDAS, SelectorCliente } from "@/diseno/campos";
 import { erroresPorCampo, textoOpcional } from "@/diseno/formularios";
 import { consultasClientes } from "@/modulos/clientes/consultas";
@@ -28,9 +30,11 @@ import {
   EditorLineas,
   type LineaEditable,
   lineaVacia,
+  valorVentaEstimado,
 } from "@/modulos/facturacion/EditorLineas";
-import { consultasProyectos, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
-import { decimalParaApi } from "@/utilidades/decimal";
+import { consultasProyectos, nombreContrato } from "@/modulos/proyectos/consultas";
+import { comparar, conIgv, decimalParaApi, restar } from "@/utilidades/decimal";
+import { formatearMoneda, hoyEnLima } from "@/utilidades/formato";
 import { montoParaApi } from "@/utilidades/montos";
 
 export interface ValoresFactura {
@@ -178,8 +182,97 @@ export function aplanarContratos(contratos: readonly ContratoSalida[]): Contrato
   return contratos.flatMap((c) => [c, ...(c.modificaciones ?? [])]);
 }
 
+/**
+ * Saldo por facturar del contrato elegido (el del principal, que suma sus adendas) y aviso si
+ * el total estimado de la factura lo supera. No bloquea: puede faltar registrar una adenda.
+ */
+function SaldoDelContrato({
+  contrato,
+  contratos,
+  moneda,
+  conceptos,
+  tasaIgv,
+  esCorreccion,
+}: {
+  contrato: ContratoSalida;
+  /** Contratos principales del proyecto (con sus adendas). */
+  contratos: readonly ContratoSalida[];
+  moneda: string;
+  conceptos: readonly LineaEditable[];
+  /** Tasa del cálculo ya guardado del borrador; si no hay, la vigente hoy. */
+  tasaIgv: string | undefined;
+  esCorreccion: boolean;
+}) {
+  const principal =
+    contrato.tipo_contrato === "PRINCIPAL"
+      ? contrato
+      : contratos.find((c) => c.id_contrato === contrato.id_contrato_padre);
+  const saldo = principal?.saldo_por_facturar ?? null;
+  const comparable = principal !== undefined && saldo !== null && !esCorreccion;
+  const tasa = useQuery({
+    ...consultasReferencia.tasaIgv(hoyEnLima()),
+    enabled: comparable && tasaIgv === undefined && moneda === principal?.moneda,
+  });
+  if (principal === undefined || saldo === null || principal.importe_vigente === null) {
+    return (
+      <Text size="xs" c="dimmed">
+        El contrato no tiene importe registrado: no se controla el saldo por facturar.
+      </Text>
+    );
+  }
+  const resumen = (
+    <Text size="xs" c="dimmed">
+      Saldo por facturar del contrato:{" "}
+      <Text span fw={600} c="var(--mantine-color-text)" className="gm-numero">
+        {formatearMoneda(saldo, principal.moneda)}
+      </Text>{" "}
+      de {formatearMoneda(principal.importe_vigente, principal.moneda)} vigente (incluye IGV y
+      adendas).
+      {esCorreccion &&
+        " Esta corrección reemplaza a una factura que ya está contada en lo facturado."}
+    </Text>
+  );
+  if (!comparable) {
+    return resumen;
+  }
+  if (moneda !== principal.moneda) {
+    return (
+      <>
+        {resumen}
+        <Text size="xs" c="dimmed">
+          La factura está en otra moneda que el contrato: no se compara con el saldo.
+        </Text>
+      </>
+    );
+  }
+  const porcentaje = tasaIgv ?? tasa.data?.porcentaje;
+  const total = porcentaje ? conIgv(valorVentaEstimado(conceptos), porcentaje) : null;
+  const excede = total !== null && comparar(total, saldo) === 1;
+  return (
+    <>
+      {resumen}
+      {excede && (
+        <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} role="status">
+          El total estimado de esta factura ({formatearMoneda(total, moneda)} con IGV) supera el
+          saldo por facturar del contrato en {formatearMoneda(restar(total, saldo), moneda)}. Revise
+          el importe o registre antes la adenda que lo respalde; puede guardar el borrador de todos
+          modos.
+        </Alert>
+      )}
+    </>
+  );
+}
+
 /** Datos del cliente, proyecto y contrato: cada selección acota la siguiente. */
-function DatosComerciales({ formulario }: { formulario: UseFormReturnType<ValoresFactura> }) {
+function DatosComerciales({
+  formulario,
+  tasaIgv,
+  esCorreccion,
+}: {
+  formulario: UseFormReturnType<ValoresFactura>;
+  tasaIgv: string | undefined;
+  esCorreccion: boolean;
+}) {
   const v = formulario.getValues();
   const idCliente = v.id_contratante ? Number(v.id_contratante) : null;
   const idProyecto = v.id_proyecto ? Number(v.id_proyecto) : null;
@@ -205,66 +298,79 @@ function DatosComerciales({ formulario }: { formulario: UseFormReturnType<Valore
   const contratos = aplanarContratos(proyecto.data?.contratos ?? []).filter(
     (c) => c.activo && c.id_contratante === idCliente,
   );
+  const elegido = contratos.find((c) => String(c.id_contrato) === v.id_contrato);
 
   return (
-    <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-      <SelectorCliente
-        label="Cliente"
-        withAsterisk
-        key={formulario.key("id_contratante")}
-        {...formulario.getInputProps("id_contratante")}
-        onChange={(valor) => {
-          formulario.setFieldValue("id_contratante", valor);
-          formulario.setFieldValue("id_direccion", null);
-          formulario.setFieldValue("id_proyecto", null);
-          formulario.setFieldValue("id_contrato", null);
-        }}
-      />
-      <Select
-        label="Dirección fiscal"
-        description="Vacía: se usa la principal del cliente."
-        clearable
-        disabled={idCliente === null}
-        data={(cliente.data?.direcciones ?? [])
-          .filter((d) => d.activa)
-          .map((d) => ({
-            value: String(d.id_direccion),
-            label: `${d.direccion}${d.es_principal ? " (principal)" : ""}`,
+    <Stack gap="sm">
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+        <SelectorCliente
+          label="Cliente"
+          withAsterisk
+          key={formulario.key("id_contratante")}
+          {...formulario.getInputProps("id_contratante")}
+          onChange={(valor) => {
+            formulario.setFieldValue("id_contratante", valor);
+            formulario.setFieldValue("id_direccion", null);
+            formulario.setFieldValue("id_proyecto", null);
+            formulario.setFieldValue("id_contrato", null);
+          }}
+        />
+        <Select
+          label="Dirección fiscal"
+          description="Vacía: se usa la principal del cliente."
+          clearable
+          disabled={idCliente === null}
+          data={(cliente.data?.direcciones ?? [])
+            .filter((d) => d.activa)
+            .map((d) => ({
+              value: String(d.id_direccion),
+              label: `${d.direccion}${d.es_principal ? " (principal)" : ""}`,
+            }))}
+          key={formulario.key("id_direccion")}
+          {...formulario.getInputProps("id_direccion")}
+        />
+        <Select
+          label="Proyecto"
+          withAsterisk
+          searchable
+          disabled={idCliente === null}
+          nothingFoundMessage="El cliente no tiene proyectos"
+          data={(proyectos.data?.items ?? []).map((p) => ({
+            value: String(p.id_proyecto),
+            label: p.nombre,
           }))}
-        key={formulario.key("id_direccion")}
-        {...formulario.getInputProps("id_direccion")}
-      />
-      <Select
-        label="Proyecto"
-        withAsterisk
-        searchable
-        disabled={idCliente === null}
-        nothingFoundMessage="El cliente no tiene proyectos"
-        data={(proyectos.data?.items ?? []).map((p) => ({
-          value: String(p.id_proyecto),
-          label: p.nombre,
-        }))}
-        key={formulario.key("id_proyecto")}
-        {...formulario.getInputProps("id_proyecto")}
-        onChange={(valor) => {
-          formulario.setFieldValue("id_proyecto", valor);
-          formulario.setFieldValue("id_contrato", null);
-        }}
-      />
-      <Select
-        label="Contrato u orden de servicio"
-        description="Opcional; respalda la experiencia acreditada."
-        clearable
-        disabled={idProyecto === null}
-        nothingFoundMessage="Sin contratos vigentes del cliente en el proyecto"
-        data={contratos.map((c) => ({
-          value: String(c.id_contrato),
-          label: `${c.numero_documento ?? "Sin número"} (${TIPOS_CONTRATO[c.tipo_contrato]})`,
-        }))}
-        key={formulario.key("id_contrato")}
-        {...formulario.getInputProps("id_contrato")}
-      />
-    </SimpleGrid>
+          key={formulario.key("id_proyecto")}
+          {...formulario.getInputProps("id_proyecto")}
+          onChange={(valor) => {
+            formulario.setFieldValue("id_proyecto", valor);
+            formulario.setFieldValue("id_contrato", null);
+          }}
+        />
+        <Select
+          label="Contrato u orden de servicio"
+          description="Opcional; respalda la experiencia acreditada."
+          clearable
+          disabled={idProyecto === null}
+          nothingFoundMessage="Sin contratos vigentes del cliente en el proyecto"
+          data={contratos.map((c) => ({
+            value: String(c.id_contrato),
+            label: nombreContrato(c),
+          }))}
+          key={formulario.key("id_contrato")}
+          {...formulario.getInputProps("id_contrato")}
+        />
+      </SimpleGrid>
+      {elegido && (
+        <SaldoDelContrato
+          contrato={elegido}
+          contratos={proyecto.data?.contratos ?? []}
+          moneda={v.moneda}
+          conceptos={v.conceptos}
+          tasaIgv={tasaIgv}
+          esCorreccion={esCorreccion}
+        />
+      )}
+    </Stack>
   );
 }
 
@@ -336,7 +442,11 @@ export function FormularioFactura({
         )}
         <Seccion titulo="Cliente y proyecto">
           <fieldset disabled={soloLectura} style={{ border: 0, padding: 0, margin: 0 }}>
-            <DatosComerciales formulario={formulario} />
+            <DatosComerciales
+              formulario={formulario}
+              tasaIgv={borrador?.calculo?.tasa_igv}
+              esCorreccion={Boolean(borrador?.correccion)}
+            />
           </fieldset>
         </Seccion>
         <Seccion titulo="Condiciones">

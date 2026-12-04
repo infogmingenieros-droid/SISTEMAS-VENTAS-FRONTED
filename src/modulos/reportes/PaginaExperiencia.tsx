@@ -9,6 +9,7 @@ import { DatosDetalle } from "@/diseno/DatosDetalle";
 import { useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { BotonesDescarga } from "@/modulos/reportes/descargar";
 import { formatearEntero, formatearFecha, formatearMoneda } from "@/utilidades/formato";
 
@@ -30,11 +31,7 @@ const COLUMNAS: ColumnaTabla<FilaExperiencia>[] = [
     clave: "objeto",
     titulo: "Objeto",
     visibleDesde: "lg",
-    celda: (f) => (
-      <Text size="sm" lineClamp={2}>
-        {f.objeto}
-      </Text>
-    ),
+    celda: (f) => <TextoRecortado texto={f.objeto} lineas={2} />,
   },
   {
     clave: "comprobante",

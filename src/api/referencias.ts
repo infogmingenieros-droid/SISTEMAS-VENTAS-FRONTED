@@ -33,4 +33,17 @@ export const consultasReferencia = {
       queryFn: ({ signal }) => resultado(api.GET("/api/v1/permisos", { signal })),
       staleTime: Number.POSITIVE_INFINITY,
     }),
+  /** IGV vigente en una fecha (YYYY-MM-DD), del historial de tasas del sistema. */
+  tasaIgv: (fecha: string) =>
+    queryOptions({
+      queryKey: ["tasas", "vigente", "IGV", fecha],
+      queryFn: ({ signal }) =>
+        resultado(
+          api.GET("/api/v1/tasas/vigente", {
+            params: { query: { tributo: "IGV", codigo: "1000", fecha } },
+            signal,
+          }),
+        ),
+      staleTime: 60 * 60_000,
+    }),
 };

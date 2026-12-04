@@ -9,6 +9,7 @@ import { CampoBusqueda, TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
 import { notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { consultasProyectos } from "@/modulos/proyectos/consultas";
 import { FormularioProyecto } from "@/modulos/proyectos/FormularioProyecto";
 import { usePermisos } from "@/sesion/permisos";
@@ -44,9 +45,7 @@ const COLUMNAS: ColumnaTabla<ProyectoResumen>[] = [
     titulo: "Clientes",
     ancho: 280,
     celda: (p) => (
-      <Text size="sm" lineClamp={2}>
-        {p.clientes.map((c) => c.nombre_empresa).join(" · ")}
-      </Text>
+      <TextoRecortado texto={p.clientes.map((c) => c.nombre_empresa).join(" · ")} lineas={2} />
     ),
   },
 ];

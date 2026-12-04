@@ -29,3 +29,34 @@ a:focus-visible > .gm-tarjeta-enlace {
     transform: translateY(-1px);
   }
 }
+
+/*
+ * Tipografía común. Cifras tabulares (mismo ancho para cada dígito) en tablas, campos
+ * numéricos, fichas y totales: los importes quedan alineados y no «bailan» al cambiar.
+ */
+table,
+.mantine-NumberInput-input,
+.gm-valor-ficha,
+.gm-numero {
+  font-variant-numeric: tabular-nums;
+}
+
+.gm-numero {
+  white-space: nowrap;
+}
+
+/* Valores de una ficha: los textos largos (objetos, observaciones) se leen completos. */
+.gm-valor-ficha {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/*
+ * Títulos: interletrado levemente cerrado y cortes de línea equilibrados, como en el
+ * ingreso. :where() no suma especificidad, así cada vista puede ajustarlo.
+ */
+:where(.mantine-Title-root) {
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}

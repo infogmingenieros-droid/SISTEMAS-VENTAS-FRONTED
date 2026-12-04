@@ -46,6 +46,7 @@ export const consultasFacturacion = {
     tipo?: "01" | "07";
     idCliente?: number;
     idProyecto?: number;
+    idContrato?: number;
     desde?: string;
     hasta?: string;
     correlativo?: number;
@@ -62,6 +63,7 @@ export const consultasFacturacion = {
                 tipo: f.tipo,
                 id_contratante: f.idCliente,
                 id_proyecto: f.idProyecto,
+                id_contrato: f.idContrato,
                 desde: f.desde || undefined,
                 hasta: f.hasta || undefined,
                 correlativo: f.correlativo,

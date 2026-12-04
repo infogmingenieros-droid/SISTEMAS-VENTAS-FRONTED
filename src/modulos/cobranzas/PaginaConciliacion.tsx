@@ -37,6 +37,7 @@ import { Importador, type ValoresImportados } from "@/diseno/importador/Importad
 import { notificarError, notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import {
   CAMPOS_ESTADO_CUENTA,
   CANALES,
@@ -73,7 +74,7 @@ function Resumen({ idCuenta, desde, hasta }: { idCuenta: number; desde: string; 
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
         {filas.map(([titulo, totales, color]) => (
           <div key={titulo}>
-            <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+            <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em">
               {titulo}
             </Text>
             <Text
@@ -306,11 +307,7 @@ function Movimientos({ idCuenta }: { idCuenta: number }) {
     {
       clave: "descripcion",
       titulo: "Descripción",
-      celda: (m) => (
-        <Text size="sm" lineClamp={2}>
-          {m.descripcion}
-        </Text>
-      ),
+      celda: (m) => <TextoRecortado texto={m.descripcion} lineas={2} />,
     },
     {
       clave: "monto",

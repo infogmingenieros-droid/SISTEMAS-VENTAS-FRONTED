@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
-import type { BorradorSalida, ComprobanteDetalle } from "@/api/esquema";
+import type { BorradorSalida } from "@/api/esquema";
 import { repartirCuotas } from "@/modulos/facturacion/EditorLineas";
 import { rangoDelMes } from "@/modulos/facturacion/PaginaComprobantes";
 import { perfilDe } from "@/pruebas/datos";
-import { cliente, pagina, proyecto } from "@/pruebas/fabricas";
+import { cliente, comprobante, contrato, pagina, proyecto } from "@/pruebas/fabricas";
 import { renderizarApp } from "@/pruebas/renderizar";
 import { manejadoresSesion, problema, servidor } from "@/pruebas/servidor";
 
@@ -76,67 +76,6 @@ function borrador(cambios: Partial<BorradorSalida> = {}): BorradorSalida {
     actualizado_en: "2026-11-23T15:00:00Z",
     cerrado_en: null,
     motivo_descarte: null,
-    ...cambios,
-  };
-}
-
-function comprobante(cambios: Partial<ComprobanteDetalle> = {}): ComprobanteDetalle {
-  return {
-    serie: "E001",
-    correlativo: 325,
-    id_comprobante: 900,
-    codigo_sunat: "01",
-    tipo_comprobante: "FACTURA",
-    fecha_emision: "2026-11-23",
-    cliente_razon_social: "Consorcio Vial Andino S.A.C.",
-    cliente_numero_documento: "20555841095",
-    valor_venta: "10000.00",
-    tasa_igv: "18.00",
-    igv: "1800.00",
-    total: "11800.00",
-    moneda: "PEN",
-    tipo_operacion: "1001",
-    tipo_cambio: null,
-    condicion_pago: "CREDITO",
-    observacion: null,
-    emitido_en: "2026-11-23T15:30:00Z",
-    cliente: {
-      id_contratante: 15,
-      nombre_empresa: "Consorcio Vial Andino S.A.C.",
-      tipo_documento: "6",
-      nro_documento: "20555841095",
-      fuente: "EMISION",
-    },
-    direccion: { id_direccion: 1, direccion: "Av. Aviación 170, San Miguel, Lima" },
-    proyecto: { id_proyecto: 8, nombre: "PAC del Corredor Vial", id_linea_servicio: 1 },
-    id_contrato: null,
-    conceptos: [
-      {
-        id_comprobante_concepto: 1,
-        orden_detalle: 1,
-        clasificacion_servicio: null,
-        id_tipo_entregable: 11,
-        descripcion: "Elaboración del PAC",
-        cantidad: "1.000000",
-        unidad_medida: "ZZ",
-        valor_unitario: "10000.000000",
-        importe: "10000.00",
-      },
-    ],
-    cuotas: [{ numero: 1, vencimiento: "2026-12-31", monto: "10384.00" }],
-    cronograma_vigente: null,
-    detraccion: {
-      estado: "PENDIENTE",
-      codigo_bien_servicio: "022",
-      porcentaje: "12.00",
-      monto: "1416.00",
-      numero_constancia: null,
-      fecha: null,
-    },
-    enlaces: { pdf: null, xml: null, cdr: null },
-    nota_credito: null,
-    notas_credito: [],
-    numero_comprobante: "E001-325",
     ...cambios,
   };
 }
@@ -367,6 +306,52 @@ describe("Notas de crédito y comprobantes", () => {
     expect(enviado).toBeNull();
   });
 
+  it("registra una nota 03 por error en la descripción con importes en 0.00", async () => {
+    let enviado: unknown = null;
+    const nota = borrador({ id_borrador: 41, tipo: "NOTA_CREDITO", codigo_tipo_nota: "03" });
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      http.get("*/api/v1/comprobantes", () => HttpResponse.json(pagina([]))),
+      http.post("*/api/v1/borradores", async ({ request }) => {
+        enviado = await request.json();
+        return HttpResponse.json(nota, { status: 201 });
+      }),
+      http.get("*/api/v1/borradores/41", () => HttpResponse.json(nota)),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario } = renderizarApp("/borradores/nuevo?tipo=NOTA_CREDITO&factura=900");
+
+    expect(await screen.findByText("E001-325")).toBeInTheDocument();
+    await usuario.click(screen.getByRole("combobox", { name: /^Tipo de nota/ }));
+    await usuario.click(await screen.findByRole("option", { name: /03 · Corrección/ }));
+    expect(screen.getByText(/La nota 03 corrige la descripción/)).toBeInTheDocument();
+    await usuario.type(screen.getByRole("textbox", { name: /^Motivo/ }), "ERROR EN LA DESCRIPCION");
+    await usuario.type(screen.getByRole("textbox", { name: "Importe afectado de E001-325" }), "0");
+    const descripcion = screen.getByRole("textbox", { name: /^Descripción/ });
+    await usuario.clear(descripcion);
+    await usuario.type(descripcion, "DICE: Servicio PAC; DEBE DECIR: Servicio PAC tramo 2");
+    const valor = screen.getByRole("textbox", { name: /^Valor unitario/ });
+    await usuario.clear(valor);
+    await usuario.type(valor, "0");
+    await usuario.click(screen.getByRole("button", { name: "Guardar borrador" }));
+
+    await waitFor(() =>
+      expect(enviado).toMatchObject({
+        tipo: "NOTA_CREDITO",
+        codigo_tipo_nota: "03",
+        motivo: "ERROR EN LA DESCRIPCION",
+        facturas: [{ id_factura: 900, monto_afectado: "0.00" }],
+        conceptos: [
+          {
+            descripcion: "DICE: Servicio PAC; DEBE DECIR: Servicio PAC tramo 2",
+            valor_unitario: "0.000000",
+          },
+        ],
+      }),
+    );
+  });
+
   it("el comprobante muestra totales, detracción y cuotas, y guarda solo los enlaces cambiados", async () => {
     let enviado: unknown = null;
     servidor.use(
@@ -595,6 +580,71 @@ describe("Comprobantes según la especificación", () => {
 
     expect(await screen.findByRole("heading", { name: "Comprobantes" })).toBeInTheDocument();
     expect(motivo).toEqual({ motivo: "Duplicado" });
+  });
+
+  it("avisa cuando la factura supera el saldo por facturar del contrato", async () => {
+    const principal = contrato({
+      facturas: 3,
+      facturado_neto: "115000.00",
+      facturado_acumulado: "115000.00",
+      saldo_por_facturar: "5000.00",
+    });
+    servidor.use(
+      http.get("*/api/v1/borradores/40", () => HttpResponse.json(borrador({ id_contrato: 30 }))),
+      http.get("*/api/v1/proyectos/8", () =>
+        HttpResponse.json(proyecto({ contratos: [principal] })),
+      ),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    renderizarApp("/borradores/40");
+
+    expect(await screen.findByText(/Saldo por facturar del contrato/)).toHaveTextContent(
+      "S/ 5,000.00 de S/ 120,000.00 vigente",
+    );
+    // 10 000.00 + IGV 18 % = 11 800.00: excede el saldo en 6 800.00 (no impide guardar).
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "(S/ 11,800.00 con IGV) supera el saldo por facturar del contrato en S/ 6,800.00",
+    );
+    expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
+  });
+
+  it("no compara con el saldo la corrección de una factura ya contada", async () => {
+    const correccion = borrador({
+      id_contrato: 30,
+      correccion: {
+        id_comprobante: 900,
+        numero_comprobante: "E001-325",
+        fecha_emision: "2026-11-20",
+        motivo: "El importe era 12 000",
+      },
+    });
+    servidor.use(
+      http.get("*/api/v1/borradores/40", () => HttpResponse.json(correccion)),
+      http.get("*/api/v1/proyectos/8", () =>
+        HttpResponse.json(proyecto({ contratos: [contrato({ saldo_por_facturar: "0.00" })] })),
+      ),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    renderizarApp("/borradores/40");
+
+    expect(await screen.findByText(/Esta corrección reemplaza a una factura/)).toBeInTheDocument();
+    expect(screen.queryByText(/supera el saldo por facturar/)).not.toBeInTheDocument();
+  });
+
+  it("abre la corrección del registro desde el enlace con «accion=corregir»", async () => {
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    renderizarApp("/comprobantes/900?accion=corregir");
+
+    const dialogo = await screen.findByRole("dialog");
+    expect(
+      within(dialogo).getByRole("button", { name: "Abrir la corrección" }),
+    ).toBeInTheDocument();
   });
 
   it("avisa de la corrección en curso y genera cuotas iguales en el borrador", async () => {
