@@ -171,7 +171,7 @@ export function Roles() {
               <Group justify="space-between" align="flex-start" wrap="nowrap">
                 <div>
                   <Group gap="xs">
-                    <Text fw={700}>{rol.nombre}</Text>
+                    <Text fw={600}>{rol.nombre}</Text>
                     <Badge variant="outline" radius="sm" size="sm">
                       {rol.codigo}
                     </Badge>

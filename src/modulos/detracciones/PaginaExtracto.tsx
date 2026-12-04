@@ -54,7 +54,7 @@ function ResultadoDeImportacion({ resultado: r }: { resultado: ResultadoImportac
           ["Ya importados", r.duplicados, "gray"],
         ].map(([etiqueta, cantidad, color]) => (
           <div key={String(etiqueta)}>
-            <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+            <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts="0.04em">
               {etiqueta}
             </Text>
             <Text fz={24} fw={700} c={Number(cantidad) > 0 ? String(color) : undefined}>

@@ -20,6 +20,7 @@ import { TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
 import { notificarError, notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import {
   consultasCobranzas,
   ESTADOS_AJUSTE,
@@ -91,11 +92,7 @@ export function PaginaAjustes() {
     {
       clave: "cliente",
       titulo: "Cliente",
-      celda: (a) => (
-        <Text size="sm" lineClamp={1}>
-          {a.cliente_razon_social}
-        </Text>
-      ),
+      celda: (a) => <TextoRecortado texto={a.cliente_razon_social} lineas={1} />,
     },
     {
       clave: "tipo",

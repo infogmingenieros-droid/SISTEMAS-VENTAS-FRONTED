@@ -78,7 +78,21 @@ export const tema = createTheme({
   colors: { verde, hoja, marino, dark },
   fontFamily: FUENTE_TEXTO,
   fontFamilyMonospace: '"Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace',
-  headings: { fontFamily: FUENTE_TITULOS, fontWeight: "600" },
+  // Una sola escala de títulos: Poppins 600 con interlineado compacto (como el ingreso); el
+  // texto corrido usa Open Sans con interlineado amplio para leer objetos y observaciones.
+  headings: {
+    fontFamily: FUENTE_TITULOS,
+    fontWeight: "600",
+    sizes: {
+      h1: { fontSize: "2rem", lineHeight: "1.2" },
+      h2: { fontSize: "1.625rem", lineHeight: "1.25" },
+      h3: { fontSize: "1.25rem", lineHeight: "1.3" },
+      h4: { fontSize: "1.0625rem", lineHeight: "1.35" },
+      h5: { fontSize: "0.9375rem", lineHeight: "1.4" },
+      h6: { fontSize: "0.875rem", lineHeight: "1.4" },
+    },
+  },
+  lineHeights: { xs: "1.45", sm: "1.5", md: "1.55", lg: "1.6", xl: "1.65" },
   defaultRadius: "md",
   cursorType: "pointer",
   autoContrast: true,

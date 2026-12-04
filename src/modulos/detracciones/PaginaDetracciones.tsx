@@ -26,6 +26,7 @@ import { CampoFecha, SelectorCliente } from "@/diseno/campos";
 import { TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
+import { TextoRecortado } from "@/diseno/TextoRecortado";
 import {
   consultasDetracciones,
   ESTADOS_DETRACCION,
@@ -65,11 +66,7 @@ function columnas(
     {
       clave: "cliente",
       titulo: "Cliente",
-      celda: (d) => (
-        <Text size="sm" lineClamp={2}>
-          {d.cliente_razon_social}
-        </Text>
-      ),
+      celda: (d) => <TextoRecortado texto={d.cliente_razon_social} lineas={2} />,
     },
     {
       clave: "monto",
