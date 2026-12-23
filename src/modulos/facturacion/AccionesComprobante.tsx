@@ -10,12 +10,13 @@ import {
   Text,
   Textarea,
 } from "@mantine/core";
-import { IconAlertTriangle, IconLock } from "@tabler/icons-react";
+import { IconAlertTriangle, IconExternalLink, IconLock } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
 import type { ComprobanteDetalle } from "@/api/esquema";
+import { CampoVacio } from "@/diseno/CampoVacio";
 import { cambiosDe, textoOpcional } from "@/diseno/formularios";
 import { notificarExito } from "@/diseno/notificaciones";
 import { PieDialogo } from "@/diseno/PieDialogo";
@@ -66,6 +67,23 @@ export function DialogoBloqueado({
         </Group>
       </Stack>
     </Modal>
+  );
+}
+
+/** Abre otra vista en una pestaña nueva, para resolver un dato sin perder el diálogo. */
+function AbrirEnPestana({ a, children }: { a: string; children: string }) {
+  return (
+    <Button
+      size="compact-sm"
+      variant="light"
+      component="a"
+      href={a}
+      target="_blank"
+      rel="noopener"
+      rightSection={<IconExternalLink size={14} />}
+    >
+      {children}
+    </Button>
   );
 }
 
@@ -153,31 +171,48 @@ export function DialogoDatosInternos({
           {mensajeDeError(guardar.error)}
         </Alert>
       )}
-      <Select
-        label="Proyecto"
-        withAsterisk={esFactura}
-        clearable={!esFactura}
-        searchable
-        nothingFoundMessage="El cliente no tiene proyectos"
-        data={(proyectos.data?.items ?? []).map((p) => ({
-          value: String(p.id_proyecto),
-          label: p.nombre,
-        }))}
-        value={valores.id_proyecto}
-        onChange={(id_proyecto) => setValores({ ...valores, id_proyecto, id_contrato: null })}
-      />
-      <Select
-        label="Contrato u orden de servicio"
-        clearable
-        disabled={idProyecto === null}
-        nothingFoundMessage="Sin contratos del cliente en el proyecto"
-        data={contratos.map((c) => ({
-          value: String(c.id_contrato),
-          label: nombreContrato(c),
-        }))}
-        value={valores.id_contrato}
-        onChange={(id_contrato) => setValores({ ...valores, id_contrato })}
-      />
+      {proyectos.isSuccess && proyectos.data.items.length === 0 ? (
+        <CampoVacio
+          etiqueta="Proyecto"
+          obligatorio={esFactura}
+          mensaje="Sin proyectos registrados."
+          accion={<AbrirEnPestana a="/proyectos">Abrir Proyectos</AbrirEnPestana>}
+        />
+      ) : (
+        <Select
+          label="Proyecto"
+          withAsterisk={esFactura}
+          clearable={!esFactura}
+          searchable
+          nothingFoundMessage="Ningún proyecto coincide"
+          data={(proyectos.data?.items ?? []).map((p) => ({
+            value: String(p.id_proyecto),
+            label: p.nombre,
+          }))}
+          value={valores.id_proyecto}
+          onChange={(id_proyecto) => setValores({ ...valores, id_proyecto, id_contrato: null })}
+        />
+      )}
+      {idProyecto !== null && proyecto.isSuccess && contratos.length === 0 ? (
+        <CampoVacio
+          etiqueta="Contrato u orden de servicio"
+          mensaje="Sin contratos registrados."
+          accion={<AbrirEnPestana a={`/proyectos/${idProyecto}`}>Abrir el proyecto</AbrirEnPestana>}
+        />
+      ) : (
+        <Select
+          label="Contrato u orden de servicio"
+          clearable
+          disabled={idProyecto === null}
+          placeholder={idProyecto === null ? "Elija primero el proyecto" : "Sin contrato"}
+          data={contratos.map((c) => ({
+            value: String(c.id_contrato),
+            label: nombreContrato(c),
+          }))}
+          value={valores.id_contrato}
+          onChange={(id_contrato) => setValores({ ...valores, id_contrato })}
+        />
+      )}
       <Textarea
         label="Observación"
         autosize

@@ -5,10 +5,8 @@ import {
   Button,
   Card,
   Group,
-  Menu,
   Modal,
   NumberInput,
-  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
@@ -16,8 +14,18 @@ import {
   Tabs,
   Text,
   Textarea,
+  ThemeIcon,
+  Tooltip,
 } from "@mantine/core";
-import { IconDots, IconLink, IconLinkOff } from "@tabler/icons-react";
+import {
+  IconBuildingBank,
+  IconChecks,
+  IconDownload,
+  IconFileImport,
+  IconLink,
+  IconLinkOff,
+  IconUpload,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, resultado } from "@/api/cliente";
@@ -26,10 +34,11 @@ import type {
   app__schemas__detraccion__MovimientoSalida as MovimientoBN,
   ResultadoImportacion,
 } from "@/api/esquema";
-import { TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
+import { useFiltrosUrl } from "@/diseno/filtros";
 import { Importador, type ValoresImportados } from "@/diseno/importador/Importador";
 import { notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
+import { PestanasEstado } from "@/diseno/PestanasEstado";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import {
   CAMPOS_EXTRACTO_BN,
@@ -82,6 +91,47 @@ function ResultadoDeImportacion({ resultado: r }: { resultado: ResultadoImportac
   );
 }
 
+const PASOS = [
+  {
+    icono: IconDownload,
+    titulo: "Descargue el reporte",
+    texto: "SUNAT SOL (Detracciones → consulta de constancias) o el Banco de la Nación.",
+  },
+  {
+    icono: IconUpload,
+    titulo: "Suba el archivo",
+    texto: "CSV, TXT o Excel: revise las columnas y la vista previa antes de importar.",
+  },
+  {
+    icono: IconChecks,
+    titulo: "Conciliación automática",
+    texto: "Solo con evidencia inequívoca. Volver a importar el mismo extracto no duplica nada.",
+  },
+] as const;
+
+/** Guía breve de la importación en tres pasos. */
+function GuiaImportacion() {
+  return (
+    <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md" component="ol" className="gm-pasos">
+      {PASOS.map((paso, indice) => (
+        <Group key={paso.titulo} component="li" gap="sm" wrap="nowrap" align="flex-start">
+          <ThemeIcon variant="light" size={36} radius="md" aria-hidden>
+            <paso.icono size={19} stroke={1.7} />
+          </ThemeIcon>
+          <div>
+            <Text size="sm" fw={600}>
+              {indice + 1}. {paso.titulo}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {paso.texto}
+            </Text>
+          </div>
+        </Group>
+      ))}
+    </SimpleGrid>
+  );
+}
+
 function ImportarExtracto() {
   const clienteConsultas = useQueryClient();
   const [ultimo, setUltimo] = useState<ResultadoImportacion | null>(null);
@@ -118,7 +168,7 @@ function ImportarExtracto() {
       {ultimo && <ResultadoDeImportacion resultado={ultimo} />}
       <Importador
         campos={CAMPOS_EXTRACTO_BN}
-        ayuda="Descargue de SUNAT (SOL → Detracciones → consulta de constancias) o del Banco de la Nación el reporte de depósitos de la cuenta de detracciones de GM. El sistema concilia solo con evidencia inequívoca: el mismo número de constancia, la factura informada en el depósito o un único candidato del cliente por el mismo monto; lo demás queda por conciliar u observado. Volver a importar el mismo extracto no duplica nada."
+        ayuda={<GuiaImportacion />}
         etiquetaConfirmar={(n) => `Importar ${formatearEntero(n)} constancias`}
         cargando={importar.isPending}
         alConfirmar={(filas) => importar.mutate(filas)}
@@ -267,29 +317,33 @@ function Desconciliar({
   );
 }
 
-function Movimientos() {
+function Movimientos({ alImportar }: { alImportar?: () => void }) {
   const { tiene } = usePermisos();
   const gestiona = tiene("detracciones:gestionar");
   const [dialogo, setDialogo] = useState<{
     tipo: "conciliar" | "desconciliar";
     movimiento: MovimientoBN;
   } | null>(null);
-  const { filtros, desplazamiento, cambiar, irADesplazamiento } = useFiltrosUrl([
-    "estado",
-  ] as const);
+  const { filtros, desplazamiento, limite, cambiar, cambiarLimite, irADesplazamiento } =
+    useFiltrosUrl(["estado"] as const);
   const consulta = useQuery(
     consultasDetracciones.movimientos({
       estado: (filtros.estado || undefined) as EstadoMovimiento | undefined,
       desplazamiento,
+      limite,
     }),
   );
+  const resumen = useQuery(consultasDetracciones.resumen());
+  const porEstado = resumen.data?.movimientos_por_estado;
+  const conteo = (estado: EstadoMovimiento) => (porEstado ? (porEstado[estado] ?? 0) : undefined);
+  const total = porEstado ? Object.values(porEstado).reduce((suma, n) => suma + n, 0) : undefined;
   const columnas: ColumnaTabla<MovimientoBN>[] = [
     {
       clave: "constancia",
       titulo: "Constancia",
       ancho: 140,
       celda: (m) => (
-        <Text size="sm" fw={600}>
+        <Text size="sm" fw={600} className="gm-numero">
           {m.numero_constancia}
         </Text>
       ),
@@ -298,7 +352,7 @@ function Movimientos() {
       clave: "fecha",
       titulo: "Depósito",
       ancho: 110,
-      celda: (m) => formatearFecha(m.fecha_deposito),
+      celda: (m) => <span className="gm-numero">{formatearFecha(m.fecha_deposito)}</span>,
     },
     {
       clave: "monto",
@@ -312,16 +366,19 @@ function Movimientos() {
       titulo: "RUC depositante",
       ancho: 140,
       visibleDesde: "md",
-      celda: (m) => m.ruc_depositante ?? "—",
+      celda: (m) => <span className="gm-numero">{m.ruc_depositante ?? "—"}</span>,
     },
     {
       clave: "comprobante",
       titulo: "Comprobante",
       ancho: 130,
-      celda: (m) =>
-        m.serie_comprobante && m.numero_comprobante
-          ? `${m.serie_comprobante}-${m.numero_comprobante}`
-          : "—",
+      celda: (m) => (
+        <span className="gm-numero">
+          {m.serie_comprobante && m.numero_comprobante
+            ? `${m.serie_comprobante}-${m.numero_comprobante}`
+            : "—"}
+        </span>
+      ),
     },
     {
       clave: "estado",
@@ -345,50 +402,41 @@ function Movimientos() {
             clave: "acciones",
             titulo: "",
             ancho: 56,
-            celda: (m: MovimientoBN) => (
-              <Menu position="bottom-end">
-                <Menu.Target>
-                  <ActionIcon variant="subtle" aria-label={`Acciones de ${m.numero_constancia}`}>
-                    <IconDots size={18} />
+            celda: (m: MovimientoBN) => {
+              const conciliado = m.estado === "CONCILIADO";
+              const etiqueta = conciliado ? "Deshacer conciliación" : "Conciliar con una factura";
+              return (
+                <Tooltip label={etiqueta} withArrow openDelay={150}>
+                  <ActionIcon
+                    variant="subtle"
+                    color={conciliado ? "red" : "verde"}
+                    aria-label={`${etiqueta} de ${m.numero_constancia}`}
+                    onClick={() =>
+                      setDialogo({ tipo: conciliado ? "desconciliar" : "conciliar", movimiento: m })
+                    }
+                  >
+                    {conciliado ? <IconLinkOff size={18} /> : <IconLink size={18} />}
                   </ActionIcon>
-                </Menu.Target>
-                <Menu.Dropdown>
-                  {m.estado === "CONCILIADO" ? (
-                    <Menu.Item
-                      color="red"
-                      leftSection={<IconLinkOff size={16} />}
-                      onClick={() => setDialogo({ tipo: "desconciliar", movimiento: m })}
-                    >
-                      Deshacer conciliación
-                    </Menu.Item>
-                  ) : (
-                    <Menu.Item
-                      leftSection={<IconLink size={16} />}
-                      onClick={() => setDialogo({ tipo: "conciliar", movimiento: m })}
-                    >
-                      Conciliar con una factura
-                    </Menu.Item>
-                  )}
-                </Menu.Dropdown>
-              </Menu>
-            ),
+                </Tooltip>
+              );
+            },
           },
         ]
       : []),
   ];
   return (
     <Stack>
-      <SegmentedControl
+      <PestanasEstado
         w="fit-content"
-        value={filtros.estado}
-        onChange={(estado) => cambiar({ estado })}
-        data={[
-          { value: "", label: "Todos" },
-          { value: "PENDIENTE", label: "Por conciliar" },
-          { value: "OBSERVADO", label: "Observados" },
-          { value: "CONCILIADO", label: "Conciliados" },
+        etiqueta="Estado del movimiento"
+        valor={(filtros.estado || "") as EstadoMovimiento | ""}
+        alCambiar={(estado) => cambiar({ estado: estado || null })}
+        opciones={[
+          { valor: "", etiqueta: "Todos", cantidad: total },
+          { valor: "PENDIENTE", etiqueta: "Por conciliar", cantidad: conteo("PENDIENTE") },
+          { valor: "OBSERVADO", etiqueta: "Observados", cantidad: conteo("OBSERVADO") },
+          { valor: "CONCILIADO", etiqueta: "Conciliados", cantidad: conteo("CONCILIADO") },
         ]}
-        aria-label="Estado del movimiento"
       />
       <TablaDatos
         etiqueta="Movimientos del extracto"
@@ -398,13 +446,34 @@ function Movimientos() {
         cargando={consulta.isPending}
         error={consulta.error}
         alReintentar={() => void consulta.refetch()}
-        vacio="Aún no se importó ningún extracto."
+        vacio={
+          filtros.estado ? (
+            "No hay movimientos en este estado."
+          ) : (
+            <Stack align="center" gap="xs" py="xl">
+              <ThemeIcon variant="light" size={52} radius="xl" aria-hidden>
+                <IconFileImport size={28} stroke={1.6} />
+              </ThemeIcon>
+              <Text fw={600}>Aún no se importó ningún extracto</Text>
+              <Text size="sm" c="dimmed" ta="center" maw={420}>
+                Importe el reporte de depósitos del Banco de la Nación para conciliar las
+                constancias de detracción automáticamente.
+              </Text>
+              {alImportar && (
+                <Button mt={4} leftSection={<IconFileImport size={18} />} onClick={alImportar}>
+                  Ir a importar extracto
+                </Button>
+              )}
+            </Stack>
+          )
+        }
         paginacion={
           consulta.data && {
             total: consulta.data.total,
-            limite: TAMANO_PAGINA,
+            limite,
             desplazamiento,
             alCambiar: irADesplazamiento,
+            alCambiarLimite: cambiarLimite,
           }
         }
       />
@@ -425,6 +494,35 @@ function Movimientos() {
   );
 }
 
+/** Cuenta de detracciones de GM en el Banco de la Nación, si está registrada en Cuentas. */
+function CuentaDetracciones() {
+  const { tiene } = usePermisos();
+  const consulta = useQuery({
+    queryKey: ["cuentas-empresa", { incluirInactivas: false }],
+    queryFn: ({ signal }) => resultado(api.GET("/api/v1/cuentas-empresa", { signal })),
+    enabled: tiene("cobranzas:leer"),
+  });
+  const cuenta = (consulta.data ?? []).find((c) => c.tipo_cuenta === "DETRACCIONES" && c.activa);
+  if (!cuenta) {
+    return null;
+  }
+  return (
+    <Tooltip label={`Cuenta de detracciones de GM · ${cuenta.banco}`} withArrow>
+      <Badge
+        variant="light"
+        color="gray"
+        radius="sm"
+        size="lg"
+        leftSection={<IconBuildingBank size={14} />}
+        className="gm-numero"
+        tt="none"
+      >
+        Cta. detracciones {cuenta.numero_cuenta}
+      </Badge>
+    </Tooltip>
+  );
+}
+
 /** Extracto de la cuenta de detracciones del Banco de la Nación: importación y conciliación. */
 export function PaginaExtracto() {
   const { tiene } = usePermisos();
@@ -433,8 +531,9 @@ export function PaginaExtracto() {
   const vista = filtros.vista || (importa ? "importar" : "movimientos");
   return (
     <Pagina
-      titulo="Extracto del BN"
-      descripcion="Depósitos de detracciones del Banco de la Nación: completan quién depositó cada detracción y sus constancias."
+      titulo="Extracto BN (SPOT)"
+      descripcion="Conciliación automática de depósitos de detracciones del Banco de la Nación."
+      insignias={<CuentaDetracciones />}
     >
       <Tabs value={vista} onChange={(nueva) => cambiar({ vista: nueva })}>
         <Tabs.List mb="md">
@@ -444,7 +543,11 @@ export function PaginaExtracto() {
         {importa && (
           <Tabs.Panel value="importar">{vista === "importar" && <ImportarExtracto />}</Tabs.Panel>
         )}
-        <Tabs.Panel value="movimientos">{vista === "movimientos" && <Movimientos />}</Tabs.Panel>
+        <Tabs.Panel value="movimientos">
+          {vista === "movimientos" && (
+            <Movimientos alImportar={importa ? () => cambiar({ vista: "importar" }) : undefined} />
+          )}
+        </Tabs.Panel>
       </Tabs>
     </Pagina>
   );

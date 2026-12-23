@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Card,
-  FileInput,
   Group,
   Select,
   SimpleGrid,
@@ -12,10 +11,11 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconAlertTriangle, IconFileSpreadsheet, IconUpload } from "@tabler/icons-react";
-import { useState } from "react";
+import { IconAlertTriangle, IconUpload } from "@tabler/icons-react";
+import { type ReactNode, useState } from "react";
 import { leerArchivo, type Tabla } from "@/diseno/importador/archivos";
 import { NORMALIZADORES, simplificar, type TipoCampo } from "@/diseno/importador/normalizar";
+import { ZonaArchivo } from "@/diseno/importador/ZonaArchivo";
 import { formatearEntero } from "@/utilidades/formato";
 
 export interface CampoImportacion {
@@ -127,7 +127,8 @@ export function Importador({
   alConfirmar,
 }: {
   campos: readonly CampoImportacion[];
-  ayuda: string;
+  /** Texto o guía de pasos sobre de dónde sale el archivo y qué hace la importación. */
+  ayuda: ReactNode;
   etiquetaConfirmar: (cantidad: number) => string;
   cargando: boolean;
   alConfirmar: (filas: ValoresImportados[]) => void;
@@ -171,19 +172,27 @@ export function Importador({
   return (
     <Stack>
       <Card>
-        <Stack gap="sm">
-          <Text size="sm" c="dimmed">
-            {ayuda}
-          </Text>
-          <FileInput
-            label="Archivo del extracto"
-            placeholder="CSV, TXT o Excel (.xlsx)"
-            accept=".csv,.txt,.xlsx,.xls"
-            leftSection={<IconFileSpreadsheet size={18} />}
-            clearable
-            value={archivo}
-            onChange={(nuevo) => void elegir(nuevo)}
+        <Stack gap="md">
+          {typeof ayuda === "string" ? (
+            <Text size="sm" c="dimmed">
+              {ayuda}
+            </Text>
+          ) : (
+            ayuda
+          )}
+          <ZonaArchivo
+            etiqueta="Archivo del extracto"
+            formatos=".csv,.txt,.xlsx,.xls"
+            descripcionFormatos="CSV, TXT o Excel (.xlsx, .xls) · se revisa antes de importar"
+            archivo={archivo}
+            alElegir={(nuevo) => void elegir(nuevo)}
           />
+          {tabla.length > 0 && (
+            <Text size="xs" c="dimmed" role="status">
+              {formatearEntero(Math.max(tabla.length - encabezado - 1, 0))} filas leídas ·
+              encabezados en la fila {encabezado + 1}.
+            </Text>
+          )}
           {error && (
             <Alert color="red" icon={<IconAlertTriangle />} role="alert">
               {error}

@@ -8,6 +8,7 @@ import {
   NumberInput,
   Tabs,
   Text,
+  Tooltip,
 } from "@mantine/core";
 import { MonthPickerInput } from "@mantine/dates";
 import { IconChevronDown, IconFilePlus, IconReceiptRefund } from "@tabler/icons-react";
@@ -16,7 +17,7 @@ import dayjs from "dayjs";
 import { Link, useNavigate } from "react-router";
 import type { ComprobanteResumen } from "@/api/esquema";
 import { SelectorCliente } from "@/diseno/campos";
-import { TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
+import { useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import { TextoRecortado } from "@/diseno/TextoRecortado";
@@ -49,66 +50,113 @@ export function EstadoComprobante({ c }: { c: ComprobanteResumen }) {
   ) : null;
 }
 
-const COLUMNAS: ColumnaTabla<ComprobanteResumen>[] = [
-  {
-    clave: "numero",
-    titulo: "Número",
-    ancho: 140,
-    celda: (c) => (
-      <Anchor
-        component={Link}
-        to={`/comprobantes/${c.id_comprobante}`}
-        fw={600}
-        style={{ whiteSpace: "nowrap" }}
-      >
-        {c.numero_comprobante}
-      </Anchor>
-    ),
-  },
-  { clave: "fecha", titulo: "Fecha", ancho: 100, celda: (c) => formatearFecha(c.fecha_emision) },
-  {
-    clave: "cliente",
-    titulo: "Cliente",
-    celda: (c) => (
-      <div>
-        <TextoRecortado texto={c.cliente_razon_social} lineas={1} />
-        <Text size="xs" c="dimmed">
-          {c.cliente_numero_documento}
-        </Text>
-      </div>
-    ),
-  },
-  {
-    clave: "descripcion",
-    titulo: "Descripción",
-    visibleDesde: "md",
-    celda: (c) => <TextoRecortado texto={c.descripcion} vacio="Sin líneas registradas" />,
-  },
-  {
-    clave: "valor",
-    titulo: "Valor de venta",
-    numerica: true,
-    visibleDesde: "lg",
-    ancho: 130,
-    celda: (c) => formatearMoneda(c.valor_venta, c.moneda),
-  },
-  {
-    clave: "igv",
-    titulo: "IGV",
-    numerica: true,
-    visibleDesde: "lg",
-    ancho: 110,
-    celda: (c) => formatearMoneda(c.igv, c.moneda),
-  },
-  {
-    clave: "total",
-    titulo: "Total",
-    numerica: true,
-    ancho: 130,
-    celda: (c) => formatearMoneda(c.total, c.moneda),
-  },
-  { clave: "estado", titulo: "Estado", ancho: 150, celda: (c) => <EstadoComprobante c={c} /> },
-];
+/** Tipo de documento abreviado (FAC / NC), separado del estado de cobranza. */
+export function TipoDocumento({ codigo }: { codigo: string }) {
+  const nota = codigo === "07";
+  return (
+    <Tooltip label={nota ? "Nota de crédito (07)" : "Factura (01)"} withArrow>
+      <Badge variant={nota ? "outline" : "light"} color={nota ? "orange" : "gray"} radius="sm">
+        {nota ? "NC" : "FAC"}
+      </Badge>
+    </Tooltip>
+  );
+}
+
+/** Cobranza de una factura; las notas de crédito no se cobran. */
+function Cobranza({ c }: { c: ComprobanteResumen }) {
+  const estado = c.estado_cobranza ? ESTADOS_COBRANZA[c.estado_cobranza] : null;
+  if (c.codigo_sunat === "07" || !estado) {
+    return (
+      <Text size="sm" c="dimmed">
+        —
+      </Text>
+    );
+  }
+  return (
+    <Badge variant="light" radius="sm" color={estado.color}>
+      {estado.etiqueta}
+    </Badge>
+  );
+}
+
+function columnas(conTipo: boolean): ColumnaTabla<ComprobanteResumen>[] {
+  return [
+    ...(conTipo
+      ? [
+          {
+            clave: "tipo",
+            titulo: "Tipo",
+            ancho: 84,
+            celda: (c: ComprobanteResumen) => <TipoDocumento codigo={c.codigo_sunat} />,
+          },
+        ]
+      : []),
+    {
+      clave: "numero",
+      titulo: "Número",
+      ancho: 128,
+      celda: (c) => (
+        <Anchor
+          component={Link}
+          to={`/comprobantes/${c.id_comprobante}`}
+          fw={600}
+          className="gm-numero"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {c.numero_comprobante}
+        </Anchor>
+      ),
+    },
+    {
+      clave: "fecha",
+      titulo: "Emisión",
+      ancho: 96,
+      celda: (c) => <span className="gm-numero">{formatearFecha(c.fecha_emision)}</span>,
+    },
+    {
+      clave: "cliente",
+      titulo: "Cliente",
+      celda: (c) => (
+        <div>
+          <TextoRecortado texto={c.cliente_razon_social} lineas={1} />
+          <Text size="xs" c="dimmed" className="gm-numero">
+            RUC {c.cliente_numero_documento}
+          </Text>
+        </div>
+      ),
+    },
+    {
+      clave: "descripcion",
+      titulo: "Descripción",
+      visibleDesde: "lg",
+      celda: (c) => <TextoRecortado texto={c.descripcion} vacio="Sin líneas registradas" />,
+    },
+    {
+      clave: "valor",
+      titulo: "Valor de venta",
+      numerica: true,
+      visibleDesde: "lg",
+      ancho: 124,
+      celda: (c) => formatearMoneda(c.valor_venta, c.moneda),
+    },
+    {
+      clave: "igv",
+      titulo: "IGV",
+      numerica: true,
+      visibleDesde: "lg",
+      ancho: 108,
+      celda: (c) => formatearMoneda(c.igv, c.moneda),
+    },
+    {
+      clave: "total",
+      titulo: "Total",
+      numerica: true,
+      ancho: 128,
+      celda: (c) => <strong>{formatearMoneda(c.total, c.moneda)}</strong>,
+    },
+    { clave: "cobranza", titulo: "Cobranza", ancho: 124, celda: (c) => <Cobranza c={c} /> },
+  ];
+}
 
 /** Rango de fechas del mes elegido (YYYY-MM), o sin rango. */
 export function rangoDelMes(mes: string): { desde?: string; hasta?: string } {
@@ -181,12 +229,8 @@ function BotonNuevoComprobante({ nota }: { nota: boolean }) {
 export function PaginaComprobantes() {
   const navegar = useNavigate();
   const { tiene } = usePermisos();
-  const { filtros, desplazamiento, cambiar, irADesplazamiento } = useFiltrosUrl([
-    "tipo",
-    "cliente",
-    "mes",
-    "numero",
-  ] as const);
+  const { filtros, desplazamiento, limite, cambiar, cambiarLimite, irADesplazamiento } =
+    useFiltrosUrl(["tipo", "cliente", "mes", "numero"] as const);
   const tipo = (TIPOS.find((t) => t.value === filtros.tipo) ?? TIPOS[0]).value;
   const consulta = useQuery(
     consultasFacturacion.comprobantes({
@@ -195,6 +239,7 @@ export function PaginaComprobantes() {
       ...rangoDelMes(filtros.mes),
       correlativo: filtros.numero ? Number(filtros.numero) : undefined,
       desplazamiento,
+      limite,
     }),
   );
   const nuevaNota = tipo === "07";
@@ -244,7 +289,7 @@ export function PaginaComprobantes() {
       </Group>
       <TablaDatos
         etiqueta="Comprobantes"
-        columnas={COLUMNAS}
+        columnas={columnas(tipo === "todos")}
         filas={consulta.data?.items}
         claveFila={(c) => c.id_comprobante}
         cargando={consulta.isPending}
@@ -259,9 +304,10 @@ export function PaginaComprobantes() {
         paginacion={
           consulta.data && {
             total: consulta.data.total,
-            limite: TAMANO_PAGINA,
+            limite,
             desplazamiento,
             alCambiar: irADesplazamiento,
+            alCambiarLimite: cambiarLimite,
           }
         }
       />

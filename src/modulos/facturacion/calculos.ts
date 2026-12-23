@@ -87,3 +87,19 @@ export function tipoOperacion(detraccionAplica: boolean | null): string {
   }
   return detraccionAplica ? "1001 · Sujeta a detracción" : "0101 · Venta interna";
 }
+
+/** Descripciones del catálogo 51 de SUNAT para los tipos de operación que registra GM. */
+const TIPOS_OPERACION: Record<string, string> = {
+  "0101": "Venta interna",
+  "1001": "Operación sujeta a detracción",
+};
+
+/** Tipo de operación registrado (código del catálogo 51) con su descripción. */
+export function describirTipoOperacion(codigo: string | null | undefined): string | null {
+  const limpio = codigo?.trim();
+  if (!limpio) {
+    return null;
+  }
+  const descripcion = TIPOS_OPERACION[limpio];
+  return descripcion ? `${limpio} · ${descripcion}` : limpio;
+}

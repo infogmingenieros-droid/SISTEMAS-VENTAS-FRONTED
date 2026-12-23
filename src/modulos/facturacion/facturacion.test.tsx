@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
-import type { BorradorSalida } from "@/api/esquema";
+import type { BorradorSalida, CobranzaDetalle, DetraccionSalida } from "@/api/esquema";
 import { repartirCuotas } from "@/modulos/facturacion/EditorLineas";
+import { motivoRepiteTipo } from "@/modulos/facturacion/PaginaComprobante";
 import { rangoDelMes } from "@/modulos/facturacion/PaginaComprobantes";
 import { perfilDe } from "@/pruebas/datos";
 import { cliente, comprobante, contrato, pagina, proyecto } from "@/pruebas/fabricas";
@@ -80,8 +81,70 @@ function borrador(cambios: Partial<BorradorSalida> = {}): BorradorSalida {
   };
 }
 
+/** Detracción de la factura 900 según `/detracciones/{id}` (con quién depositó y el enlace). */
+function detraccionDe900(cambios: Partial<DetraccionSalida> = {}): DetraccionSalida {
+  return {
+    id_detraccion: 70,
+    id_comprobante: 900,
+    numero_comprobante: "E001-325",
+    fecha_emision: "2026-11-23",
+    cliente_razon_social: "Consorcio Vial Andino S.A.C.",
+    cliente_numero_documento: "20555841095",
+    moneda: "PEN",
+    total_factura: "11800.00",
+    pagado: "0.00",
+    estado: "PENDIENTE",
+    codigo_bien_servicio: "022",
+    porcentaje: "12.00",
+    monto_detraccion: "1416.00",
+    monto_depositado: null,
+    numero_constancia: null,
+    fecha_deposito: null,
+    depositado_por: null,
+    hipervinculo: null,
+    observacion: null,
+    conciliada: false,
+    plazo: null,
+    ...cambios,
+  };
+}
+
+/** Cobranza de la factura 900 según `/cobranzas/facturas/{id}`. */
+function cobranzaDe900(cambios: Partial<CobranzaDetalle> = {}): CobranzaDetalle {
+  return {
+    id_comprobante: 900,
+    numero_comprobante: "E001-325",
+    fecha_emision: "2026-11-23",
+    id_contratante: 15,
+    cliente_razon_social: "Consorcio Vial Andino S.A.C.",
+    cliente_numero_documento: "20555841095",
+    moneda: "PEN",
+    condicion_pago: "CREDITO",
+    total: "11800.00",
+    notas_credito: "0.00",
+    estado_detraccion: "PENDIENTE",
+    detraccion: "1416.00",
+    detraccion_estimada: false,
+    detraccion_a_cargo: "CLIENTE",
+    importe_neto: "10384.00",
+    pagado: "0.00",
+    ajustes_faltante: "0.00",
+    ajustes_excedente: "0.00",
+    saldo: "10384.00",
+    estado: "SIN_PAGO",
+    tolerancia: "5.00",
+    diferencia_en_tolerancia: false,
+    tope_pago: "10389.00",
+    pagos: [],
+    ajustes: [],
+    ...cambios,
+  };
+}
+
 function referencias() {
   return [
+    http.get("*/api/v1/detracciones/900", () => HttpResponse.json(detraccionDe900())),
+    http.get("*/api/v1/cobranzas/facturas/900", () => HttpResponse.json(cobranzaDe900())),
     http.get("*/api/v1/catalogo/lineas-servicio", () => HttpResponse.json(LINEAS)),
     http.get("*/api/v1/clientes/15", () => HttpResponse.json(cliente())),
     http.get("*/api/v1/clientes", () => HttpResponse.json(pagina([cliente()]))),
@@ -369,7 +432,58 @@ describe("Notas de crédito y comprobantes", () => {
   it("el comprobante muestra totales, detracción y cuotas, y guarda solo los enlaces cambiados", async () => {
     let enviado: unknown = null;
     servidor.use(
-      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      http.get("*/api/v1/comprobantes/900", () =>
+        HttpResponse.json(
+          comprobante({
+            detraccion: {
+              estado: "REGISTRADA",
+              codigo_bien_servicio: "022",
+              porcentaje: "12.00",
+              monto: "1416.00",
+              numero_constancia: "12345678",
+              fecha: "2026-12-05",
+            },
+          }),
+        ),
+      ),
+      http.get("*/api/v1/detracciones/900", () =>
+        HttpResponse.json(
+          detraccionDe900({
+            estado: "REGISTRADA",
+            numero_constancia: "12345678",
+            fecha_deposito: "2026-12-05",
+            depositado_por: "CLIENTE",
+            hipervinculo: "https://drive.google.com/constancia-325.pdf",
+          }),
+        ),
+      ),
+      http.get("*/api/v1/cobranzas/facturas/900", () =>
+        HttpResponse.json(
+          cobranzaDe900({
+            estado: "PARCIAL",
+            pagado: "5000.00",
+            saldo: "5384.00",
+            pagos: [
+              {
+                id_aplicacion: 1,
+                id_deposito: 3,
+                id_comprobante: 900,
+                numero_comprobante: "E001-325",
+                cliente_razon_social: "Consorcio Vial Andino S.A.C.",
+                moneda_factura: "PEN",
+                monto_aplicado: "5000.00",
+                monto_consumido: "5000.00",
+                tipo_cambio: null,
+                fecha_abono: "2026-12-10",
+                numero_operacion: "0012345",
+                banco: "BCP",
+                aplicado_por: null,
+                aplicado_en: null,
+              },
+            ],
+          }),
+        ),
+      ),
       http.patch("*/api/v1/comprobantes/900/enlaces", async ({ request }) => {
         enviado = await request.json();
         return HttpResponse.json(comprobante());
@@ -382,13 +496,29 @@ describe("Notas de crédito y comprobantes", () => {
     expect(await screen.findByRole("heading", { name: "Factura E001-325" })).toBeInTheDocument();
     const lineas = screen.getByRole("table", { name: "Líneas del comprobante" });
     expect(within(lineas).getAllByText("S/ 11,800.00")).toHaveLength(2); // línea y total
+    expect(within(lineas).getByText("Valor unitario")).toBeInTheDocument();
     expect(await within(lineas).findByText("PAC · Servicio PAC")).toBeInTheDocument();
-    expect(screen.getByText("PENDIENTE")).toBeInTheDocument();
-    expect(screen.getByText("S/ 1,416.00 (12 %)")).toBeInTheDocument();
-    expect(screen.getByText("Sin PDF")).toBeInTheDocument();
+    expect(screen.getByText("1001 · Operación sujeta a detracción")).toBeInTheDocument();
+    // Migas con el número del comprobante y «Volver».
+    const migas = screen.getByRole("navigation", { name: "Ruta de navegación" });
+    expect(within(migas).getByText("E001-325")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Volver" })).toBeInTheDocument();
 
-    await usuario.click(screen.getByRole("button", { name: "Más" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Enlaces SUNAT" }));
+    // Detracción: constancia, quién depositó y el enlace a la constancia.
+    expect(screen.getByText("S/ 1,416.00 (12 %)")).toBeInTheDocument();
+    expect(await screen.findByText("Depositado por")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver constancia" })).toHaveAttribute(
+      "href",
+      "https://drive.google.com/constancia-325.pdf",
+    );
+    // Cobranza: pagos aplicados y saldo.
+    expect(await screen.findByText("S/ 5,384.00")).toBeInTheDocument();
+    expect(screen.getByText("BCP · Op. 0012345")).toBeInTheDocument();
+    // Sin archivos: se dice con discreción y se ofrece agregarlos.
+    expect(screen.getByText("Sin archivos enlazados")).toBeInTheDocument();
+    expect(screen.queryByText("Sin PDF")).toBeNull();
+
+    await usuario.click(screen.getByRole("button", { name: "Agregar enlaces" }));
     const dialogo = await screen.findByRole("dialog");
     await usuario.type(
       within(dialogo).getByRole("textbox", { name: "PDF" }),
@@ -396,6 +526,61 @@ describe("Notas de crédito y comprobantes", () => {
     );
     await usuario.click(within(dialogo).getByRole("button", { name: "Guardar enlaces" }));
     await waitFor(() => expect(enviado).toEqual({ pdf: "https://drive.google.com/e001-325.pdf" }));
+  });
+
+  it("muestra solo los archivos enlazados y oculta en una nota los campos propios de la factura", async () => {
+    servidor.use(
+      http.get("*/api/v1/comprobantes/901", () =>
+        HttpResponse.json(
+          comprobante({
+            id_comprobante: 901,
+            codigo_sunat: "07",
+            tipo_comprobante: "NC",
+            correlativo: 80,
+            numero_comprobante: "E001-80",
+            tipo_operacion: null,
+            condicion_pago: null,
+            cuotas: [],
+            detraccion: null,
+            enlaces: { pdf: "https://drive.google.com/e001-80.pdf", xml: null, cdr: null },
+            nota_credito: {
+              codigo_tipo_nota: "01",
+              tipo_afectacion: "TOTAL",
+              motivo: "Anulación por error en el RUC",
+              afecta_saldo: true,
+              sustento_multiple: null,
+              facturas: [
+                {
+                  serie: "E001",
+                  correlativo: 325,
+                  id_comprobante: 900,
+                  numero_comprobante: "E001-325",
+                  fecha_emision: "2026-11-23",
+                  monto_afectado: "11800.00",
+                },
+              ],
+            },
+          }),
+        ),
+      ),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    renderizarApp("/comprobantes/901");
+
+    expect(
+      await screen.findByRole("heading", { name: "Nota de crédito E001-80" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver PDF" })).toHaveAttribute(
+      "href",
+      "https://drive.google.com/e001-80.pdf",
+    );
+    expect(screen.queryByRole("link", { name: "XML" })).toBeNull();
+    for (const campo of ["Tipo de operación", "Cobranza", "Forma de pago"]) {
+      expect(screen.queryByText(campo)).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: "Nota de crédito" })).toBeNull();
+    expect(screen.getByRole("link", { name: "E001-325" })).toBeInTheDocument();
   });
 
   it("lista y filtra comprobantes por número", async () => {
@@ -417,6 +602,13 @@ describe("Notas de crédito y comprobantes", () => {
 });
 
 describe("Comprobantes según la especificación", () => {
+  it("omite el motivo de la nota cuando solo repite su tipo", () => {
+    expect(motivoRepiteTipo("ERROR EN LA DESCRIPCIÓN", "03")).toBe(true);
+    expect(motivoRepiteTipo("Anulación por error en el RUC", "01")).toBe(false);
+    expect(motivoRepiteTipo(null, "01")).toBe(true);
+    expect(motivoRepiteTipo("Descuento acordado", null)).toBe(false);
+  });
+
   it("reparte las cuotas al céntimo y calcula el rango del mes", () => {
     const cuotas = repartirCuotas("10384.00", 3, "2026-12-01", 30);
     expect(cuotas?.map((c) => [c.vencimiento, c.monto])).toEqual([
@@ -453,7 +645,9 @@ describe("Comprobantes según la especificación", () => {
 
     const tabla = await screen.findByRole("table", { name: "Comprobantes" });
     expect(await within(tabla).findByText("Pago parcial")).toBeInTheDocument();
+    expect(within(tabla).getByRole("columnheader", { name: "Cobranza" })).toBeInTheDocument();
     expect(pedidos[0]?.get("tipo")).toBe("01");
+    expect(pedidos[0]?.get("limite")).toBe("20");
     expect(pedidos[0]?.get("desde")).toBe("2026-09-01");
     expect(pedidos[0]?.get("hasta")).toBe("2026-09-30");
     expect(screen.getByRole("link", { name: "Nueva factura" })).toBeInTheDocument();
@@ -487,11 +681,20 @@ describe("Comprobantes según la especificación", () => {
     );
     const { usuario } = renderizarApp("/comprobantes/900");
 
-    await usuario.click(await screen.findByRole("button", { name: "Editar" }));
+    // Ventas no ve «Más» (corregir y eliminar son de Contabilidad).
+    await usuario.click(await screen.findByRole("button", { name: "Editar datos internos" }));
+    expect(screen.queryByRole("button", { name: "Más" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Nota de crédito" })).toBeInTheDocument();
     const dialogo = await screen.findByRole("dialog");
     expect(
       within(dialogo).getByText("Pida a Contabilidad que corrija el registro."),
     ).toBeInTheDocument();
+    // El proyecto no tiene contratos del cliente: se explica en vez de un desplegable vacío.
+    expect(await within(dialogo).findByText("Sin contratos registrados.")).toBeInTheDocument();
+    expect(within(dialogo).getByRole("link", { name: "Abrir el proyecto" })).toHaveAttribute(
+      "href",
+      "/proyectos/8",
+    );
     await usuario.click(within(dialogo).getByRole("combobox", { name: "Proyecto" }));
     await usuario.click(await screen.findByRole("option", { name: "PAC del Corredor, tramo 2" }));
     await usuario.type(within(dialogo).getByRole("textbox", { name: "Observación" }), "Tramo 2");
@@ -549,7 +752,7 @@ describe("Comprobantes según la especificación", () => {
     await waitFor(() => expect(emision).toEqual({ fecha_emision: "2026-11-20" }));
   });
 
-  it("explica por qué no se puede eliminar un registro con dependencias", async () => {
+  it("oculta «Eliminar» si el registro tiene dependencias y la corrección explica por qué", async () => {
     servidor.use(
       http.get("*/api/v1/comprobantes/900", () =>
         HttpResponse.json(
@@ -563,7 +766,10 @@ describe("Comprobantes según la especificación", () => {
     );
     const { usuario } = renderizarApp("/comprobantes/900");
 
-    await usuario.click(await screen.findByRole("button", { name: "Eliminar" }));
+    await usuario.click(await screen.findByRole("button", { name: "Más" }));
+    expect(await screen.findByRole("menuitem", { name: "Enlaces SUNAT" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Eliminar registro" })).toBeNull();
+    await usuario.click(screen.getByRole("menuitem", { name: "Corregir el registro" }));
     const dialogo = await screen.findByRole("dialog");
 
     expect(within(dialogo).getByText(/Tiene 1 pago\(s\) aplicado\(s\)/)).toBeInTheDocument();
@@ -587,7 +793,8 @@ describe("Comprobantes según la especificación", () => {
     );
     const { usuario } = renderizarApp("/comprobantes/900");
 
-    await usuario.click(await screen.findByRole("button", { name: "Eliminar" }));
+    await usuario.click(await screen.findByRole("button", { name: "Más" }));
+    await usuario.click(await screen.findByRole("menuitem", { name: "Eliminar registro" }));
     const dialogo = await screen.findByRole("dialog");
     await usuario.type(within(dialogo).getByRole("textbox", { name: "Motivo" }), "Duplicado");
     await usuario.click(within(dialogo).getByRole("button", { name: "Eliminar registro" }));

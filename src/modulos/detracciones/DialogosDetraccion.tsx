@@ -80,15 +80,15 @@ export function FormularioConstancia({
   alTerminar: () => void;
 }) {
   const clienteConsultas = useQueryClient();
+  // Al editar una constancia ya registrada, el formulario parte de lo registrado.
+  const monto = detraccion.monto_depositado ?? detraccion.monto_detraccion;
   const iniciales = {
-    numero_constancia: "",
-    fecha_deposito: null as string | null,
-    monto_depositado: detraccion.monto_detraccion
-      ? Number(detraccion.monto_detraccion)
-      : ("" as number | string),
-    depositado_por: detraccion.plazo?.obligado ?? "CLIENTE",
-    hipervinculo: "",
-    observacion: "",
+    numero_constancia: detraccion.numero_constancia ?? "",
+    fecha_deposito: detraccion.fecha_deposito as string | null,
+    monto_depositado: monto ? Number(monto) : ("" as number | string),
+    depositado_por: detraccion.depositado_por ?? detraccion.plazo?.obligado ?? "CLIENTE",
+    hipervinculo: detraccion.hipervinculo ?? "",
+    observacion: detraccion.observacion ?? "",
   };
   const formulario = useForm({
     mode: "uncontrolled",

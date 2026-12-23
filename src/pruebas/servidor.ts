@@ -39,6 +39,8 @@ export const servidor = setupServer(
       vigente_hasta: null,
     });
   }),
+  // Cuentas de la empresa (insignia de la cuenta de detracciones en el extracto del BN).
+  http.get("*/api/v1/cuentas-empresa", () => HttpResponse.json([])),
   http.get("*/api/v1/parametros", () =>
     HttpResponse.json([
       {

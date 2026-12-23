@@ -13,6 +13,7 @@ export function Pagina({
   descripcion,
   acciones,
   volver,
+  miga,
   insignias,
   children,
 }: {
@@ -21,12 +22,14 @@ export function Pagina({
   acciones?: ReactNode;
   /** Ruta del listado de origen: convierte la vista en una ficha con «Volver». */
   volver?: string;
+  /** Nombre corto del registro en las migas (por defecto, el título). */
+  miga?: string;
   /** Insignias junto al título (estado, tipo). */
   insignias?: ReactNode;
   children: ReactNode;
 }) {
   useDocumentTitle(`${titulo} · GM Ventas`);
-  useAnunciarRegistro(titulo, volver);
+  useAnunciarRegistro(miga ?? titulo, volver);
   return (
     <Stack gap="lg">
       <Group justify="space-between" align="flex-start" gap="md" wrap="nowrap">

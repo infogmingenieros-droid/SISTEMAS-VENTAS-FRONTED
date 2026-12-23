@@ -25,7 +25,7 @@ import {
 } from "@tabler/icons-react";
 import { type FocusEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { type ItemMenu, itemDeRuta, menuPara } from "@/app/navegacion";
+import { ITEMS_MENU, type ItemMenu, itemDeRuta, menuPara } from "@/app/navegacion";
 import isotipo from "@/assets/marca/isotipo-gm-blanco.png";
 import logoBlanco from "@/assets/marca/logo-gm-blanco.png";
 import { BotonAlertas } from "@/diseno/BotonAlertas";
@@ -52,7 +52,9 @@ function EnlaceMenu({
     <Tooltip label={item.etiqueta} position="right" disabled={!colapsado}>
       <NavLink
         to={item.ruta}
-        end={item.ruta === "/"}
+        // Exacto si otra opción cuelga de esta ruta (Detracciones › Extracto del BN): una sola
+        // opción queda resaltada.
+        end={item.ruta === "/" || ITEMS_MENU.some((o) => o.ruta.startsWith(`${item.ruta}/`))}
         className={clases.enlace}
         onClick={alNavegar}
         aria-label={colapsado ? item.etiqueta : undefined}
@@ -115,7 +117,7 @@ function Migas({ seccion, actual }: { seccion?: string | null; actual?: ItemMenu
         separatorMargin={6}
         className={clases.migas}
       >
-        {seccion && (
+        {seccion && seccion !== actual.etiqueta && (
           <Text size="sm" c="dimmed" visibleFrom="md">
             {seccion}
           </Text>
@@ -333,10 +335,10 @@ function Marco({ children }: { children: ReactNode }) {
                 riel.pausar();
                 setPreferenciaColapsado(true);
               }}
-              aria-label="Colapsar menú"
+              aria-label="Ocultar menú"
             >
               <IconLayoutSidebarLeftCollapse size={20} stroke={1.7} />
-              <span>Colapsar menú</span>
+              <span>Ocultar menú</span>
             </UnstyledButton>
           )}
         </AppShell.Section>
