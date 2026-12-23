@@ -203,9 +203,13 @@ export function TablaDatos<T>({
             {filas?.length === 0 && (
               <Table.Tr>
                 <Table.Td colSpan={columnas.length}>
-                  <Text c="dimmed" ta="center" py="lg" size="sm">
-                    {vacio}
-                  </Text>
+                  {typeof vacio === "string" ? (
+                    <Text c="dimmed" ta="center" py="lg" size="sm">
+                      {vacio}
+                    </Text>
+                  ) : (
+                    vacio
+                  )}
                 </Table.Td>
               </Table.Tr>
             )}

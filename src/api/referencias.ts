@@ -33,6 +33,27 @@ export const consultasReferencia = {
       queryFn: ({ signal }) => resultado(api.GET("/api/v1/permisos", { signal })),
       staleTime: Number.POSITIVE_INFINITY,
     }),
+  /** Tasa de detracción (SPOT) vigente para un código de bien o servicio en una fecha. */
+  tasaDetraccion: (codigo: string, fecha: string) =>
+    queryOptions({
+      queryKey: ["tasas", "vigente", "DETRACCION", codigo, fecha],
+      queryFn: ({ signal }) =>
+        resultado(
+          api.GET("/api/v1/tasas/vigente", {
+            params: { query: { tributo: "DETRACCION", codigo, fecha } },
+            signal,
+          }),
+        ),
+      staleTime: 60 * 60_000,
+      retry: false,
+    }),
+  /** Parámetros del sistema (umbral de detracción, tolerancias…). */
+  parametros: () =>
+    queryOptions({
+      queryKey: ["parametros"],
+      queryFn: ({ signal }) => resultado(api.GET("/api/v1/parametros", { signal })),
+      staleTime: 60 * 60_000,
+    }),
   /** IGV vigente en una fecha (YYYY-MM-DD), del historial de tasas del sistema. */
   tasaIgv: (fecha: string) =>
     queryOptions({

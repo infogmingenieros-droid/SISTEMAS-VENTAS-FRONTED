@@ -204,7 +204,7 @@ export function PaginaProyecto() {
       volver="/proyectos"
       descripcion={
         proyecto.linea_servicio ? (
-          <InsigniaLinea linea={proyecto.linea_servicio} size="md" mt={4} />
+          <InsigniaLinea linea={proyecto.linea_servicio} mt={4} />
         ) : (
           "Proyecto sin línea de servicio"
         )

@@ -17,7 +17,7 @@ describe("formato de montos", () => {
   it.each([
     ["1180.00", "PEN", "S/ 1,180.00"],
     ["1234567.5", "PEN", "S/ 1,234,567.50"],
-    ["950", "USD", "US$ 950.00"],
+    ["950", "USD", "USD 950.00"],
     [-15.3, "PEN", "-S/ 15.30"],
     [null, "PEN", "—"],
     ["abc", "PEN", "—"],
@@ -28,7 +28,7 @@ describe("formato de montos", () => {
   it("abrevia para ejes y tarjetas", () => {
     // Intl separa la cifra de la unidad con un espacio no separable (U+00A0).
     expect(formatearMonedaCompacta("2496018.15")).toBe("S/\u00a02.5\u00a0M");
-    expect(formatearMonedaCompacta(660036, "USD")).toBe("US$\u00a0660\u00a0k");
+    expect(formatearMonedaCompacta(660036, "USD")).toBe("USD\u00a0660\u00a0k");
     expect(formatearMonedaCompacta(undefined)).toBe("—");
   });
 

@@ -103,3 +103,101 @@ table,
   font-weight: 600;
   line-height: 1.5;
 }
+
+/* Línea de servicio: texto neutro con un punto de color de 6 px, recortado con «…». */
+.gm-linea-servicio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.4;
+  vertical-align: middle;
+  border-radius: 4px;
+}
+
+.gm-linea-servicio:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.gm-linea-punto {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.gm-linea-nombre {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Resumen del comprobante: columna derecha fija al desplazar en pantallas anchas. */
+@media (min-width: 75em) {
+  .gm-resumen-comprobante {
+    position: sticky;
+    top: calc(64px + var(--mantine-spacing-lg));
+  }
+}
+
+/*
+ * Campo sin opciones (cliente sin dirección, proyecto sin contratos): ocupa el mismo alto que
+ * un campo y explica por qué está vacío, con la acción para resolverlo.
+ */
+.gm-campo-vacio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mantine-spacing-xs);
+  min-height: 36px;
+  padding: 4px 6px 4px 12px;
+  border: 1px dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--gm-superficie-suave);
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.gm-campo-vacio > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gm-campo-vacio > :not(span) {
+  flex-shrink: 0;
+}
+
+.gm-campo-vacio[data-error] {
+  border-color: var(--mantine-color-error);
+}
+
+/* Campo de solo lectura que se lee como dato, no como caja deshabilitada. */
+.gm-campo-lectura {
+  background-color: var(--gm-superficie-suave);
+  cursor: default;
+}
+
+/* Importe de la nota destacado (tipos parciales del catálogo 09). */
+.gm-importe-destacado {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 12px;
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font-weight: 700;
+}
+
+.gm-campo-destacado {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: var(--mantine-primary-color-light);
+  font-weight: 600;
+}

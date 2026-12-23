@@ -20,9 +20,10 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconMoon,
+  IconPin,
   IconSun,
 } from "@tabler/icons-react";
-import { Fragment, type ReactNode } from "react";
+import { type FocusEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { type ItemMenu, itemDeRuta, menuPara } from "@/app/navegacion";
 import isotipo from "@/assets/marca/isotipo-gm-blanco.png";
@@ -151,6 +152,67 @@ export function MarcoAplicacion({ children }: { children: ReactNode }) {
   );
 }
 
+/** Retardo para desplegar el riel al pasar el puntero (evita aperturas al cruzarlo de paso). */
+const RETARDO_DESPLIEGUE = 150;
+const RETARDO_REPLIEGUE = 250;
+
+/**
+ * Menú lateral en modo riel: colapsado deja una barra fina de íconos que se despliega sobre el
+ * contenido al pasar el puntero o al entrar con el teclado, y se recoge al salir. Devuelve si
+ * está desplegado y los manejadores para el contenedor.
+ */
+function useRielDesplegable(colapsado: boolean) {
+  const [desplegado, setDesplegado] = useState(false);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Tras colapsarlo con el botón, el puntero sigue encima: no se despliega hasta que salga.
+  const enPausa = useRef(false);
+  useEffect(() => () => clearTimeout(temporizador.current), []);
+  useEffect(() => {
+    if (!colapsado) {
+      clearTimeout(temporizador.current);
+      setDesplegado(false);
+    }
+  }, [colapsado]);
+  const programar = (valor: boolean, retardo: number) => {
+    clearTimeout(temporizador.current);
+    temporizador.current = setTimeout(() => setDesplegado(valor), retardo);
+  };
+  return {
+    desplegado: colapsado && desplegado,
+    pausar: () => {
+      enPausa.current = true;
+      clearTimeout(temporizador.current);
+      setDesplegado(false);
+    },
+    recoger: () => {
+      clearTimeout(temporizador.current);
+      setDesplegado(false);
+    },
+    manejadores: colapsado
+      ? {
+          onMouseEnter: () => {
+            if (!enPausa.current) {
+              programar(true, RETARDO_DESPLIEGUE);
+            }
+          },
+          onMouseLeave: () => {
+            enPausa.current = false;
+            programar(false, RETARDO_REPLIEGUE);
+          },
+          onFocus: () => {
+            clearTimeout(temporizador.current);
+            setDesplegado(true);
+          },
+          onBlur: (evento: FocusEvent<HTMLElement>) => {
+            if (!evento.currentTarget.contains(evento.relatedTarget as Node | null)) {
+              programar(false, 0);
+            }
+          },
+        }
+      : {},
+  };
+}
+
 function Marco({ children }: { children: ReactNode }) {
   const [movilAbierto, { toggle: alternarMovil, close: cerrarMovil }] = useDisclosure(false);
   const [preferenciaColapsado, setPreferenciaColapsado] = useLocalStorage({
@@ -159,11 +221,18 @@ function Marco({ children }: { children: ReactNode }) {
   });
   const esEscritorio = useMediaQuery("(min-width: 48em)") ?? false;
   const colapsado = esEscritorio && preferenciaColapsado;
+  const riel = useRielDesplegable(colapsado);
+  // Compacto: solo íconos. En riel desplegado se ven las etiquetas, sobre el contenido.
+  const compacto = colapsado && !riel.desplegado;
   const permisos = usePermisos();
   const secciones = menuPara(permisos);
   const { pathname } = useLocation();
   const actual = itemDeRuta(pathname);
   const seccionActual = secciones.find((s) => s.items.includes(actual as ItemMenu))?.titulo;
+  const alNavegar = () => {
+    cerrarMovil();
+    riel.recoger();
+  };
 
   return (
     <AppShell
@@ -196,51 +265,80 @@ function Marco({ children }: { children: ReactNode }) {
       </AppShell.Header>
 
       <AppShell.Navbar
-        className={`${clases.lateral} ${colapsado ? clases.colapsado : ""}`}
+        className={[
+          clases.lateral,
+          compacto ? clases.colapsado : "",
+          riel.desplegado ? clases.desplegado : "",
+        ].join(" ")}
         aria-label="Menú principal"
+        {...riel.manejadores}
       >
-        <AppShell.Section className={`${clases.marca} ${colapsado ? clases.marcaColapsada : ""}`}>
+        <AppShell.Section className={`${clases.marca} ${compacto ? clases.marcaColapsada : ""}`}>
           <img
-            src={colapsado ? isotipo : logoBlanco}
+            src={compacto ? isotipo : logoBlanco}
             alt="GM Ingenieros y Consultores"
-            height={colapsado ? 32 : 38}
+            height={compacto ? 30 : 34}
           />
         </AppShell.Section>
-        <AppShell.Section grow component={ScrollArea} px="sm" pb="sm">
-          {secciones.map((seccion, indice) => (
-            <Fragment key={seccion.titulo ?? "principal"}>
-              {seccion.titulo &&
-                (colapsado ? (
-                  indice > 0 && <div className={clases.separador} />
-                ) : (
-                  <div className={clases.seccion}>{seccion.titulo}</div>
+        <AppShell.Section
+          grow
+          component={ScrollArea}
+          type="hover"
+          scrollbarSize={6}
+          className={clases.desplazable}
+        >
+          <div className={clases.listaMenu}>
+            {secciones.map((seccion, indice) => (
+              <Fragment key={seccion.titulo ?? "principal"}>
+                {seccion.titulo &&
+                  (compacto ? (
+                    indice > 0 && <div className={clases.separador} />
+                  ) : (
+                    <div className={clases.seccion}>{seccion.titulo}</div>
+                  ))}
+                {seccion.items.map((item) => (
+                  <EnlaceMenu
+                    key={item.ruta}
+                    item={item}
+                    colapsado={compacto}
+                    alNavegar={alNavegar}
+                  />
                 ))}
-              {seccion.items.map((item) => (
-                <EnlaceMenu
-                  key={item.ruta}
-                  item={item}
-                  colapsado={colapsado}
-                  alNavegar={cerrarMovil}
-                />
-              ))}
-            </Fragment>
-          ))}
+              </Fragment>
+            ))}
+          </div>
         </AppShell.Section>
         <AppShell.Section className={clases.pie} visibleFrom="sm">
-          <UnstyledButton
-            className={clases.botonColapsar}
-            onClick={() => setPreferenciaColapsado(!preferenciaColapsado)}
-            aria-label={colapsado ? "Expandir menú" : "Colapsar menú"}
-          >
-            {colapsado ? (
-              <IconLayoutSidebarLeftExpand size={20} stroke={1.7} />
-            ) : (
-              <>
-                <IconLayoutSidebarLeftCollapse size={20} stroke={1.7} />
-                <span>Colapsar menú</span>
-              </>
-            )}
-          </UnstyledButton>
+          {colapsado ? (
+            <Tooltip label="Fijar el menú abierto" position="right" disabled={!compacto}>
+              <UnstyledButton
+                className={clases.botonColapsar}
+                onClick={() => setPreferenciaColapsado(false)}
+                aria-label={compacto ? "Expandir menú" : "Fijar menú"}
+              >
+                {compacto ? (
+                  <IconLayoutSidebarLeftExpand size={20} stroke={1.7} />
+                ) : (
+                  <>
+                    <IconPin size={20} stroke={1.7} />
+                    <span>Fijar menú</span>
+                  </>
+                )}
+              </UnstyledButton>
+            </Tooltip>
+          ) : (
+            <UnstyledButton
+              className={clases.botonColapsar}
+              onClick={() => {
+                riel.pausar();
+                setPreferenciaColapsado(true);
+              }}
+              aria-label="Colapsar menú"
+            >
+              <IconLayoutSidebarLeftCollapse size={20} stroke={1.7} />
+              <span>Colapsar menú</span>
+            </UnstyledButton>
+          )}
         </AppShell.Section>
       </AppShell.Navbar>
 

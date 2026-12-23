@@ -74,7 +74,7 @@ describe("Tablero de inicio", () => {
     expect(await screen.findByText("S/ 125,000.50")).toBeInTheDocument();
     expect(screen.getByText("S/ 98,000.25")).toBeInTheDocument();
     expect(screen.getByText("S/ 1,750.00")).toBeInTheDocument();
-    expect(screen.getByText("US$ 300.00")).toBeInTheDocument();
+    expect(screen.getByText("USD 300.00")).toBeInTheDocument();
     expect(screen.getByText(/S\/ 1,444.00 por depositar/)).toBeInTheDocument();
 
     // Cada gráfico ofrece su tabla equivalente.
@@ -115,7 +115,7 @@ describe("Tablero de inicio", () => {
     expect(screen.queryByText("Resumen gerencial")).not.toBeInTheDocument();
 
     await usuario.click(screen.getByText("Dólares"));
-    expect(await screen.findByText(/US\$ 300.00, vencido US\$ 0.00/)).toBeInTheDocument();
+    expect(await screen.findByText(/USD 300.00, vencido USD 0.00/)).toBeInTheDocument();
   });
 
   it("si un indicador falla, muestra el error con su código de seguimiento", async () => {

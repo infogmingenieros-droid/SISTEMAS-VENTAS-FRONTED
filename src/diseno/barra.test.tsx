@@ -96,7 +96,56 @@ describe("Barra superior", () => {
     expect(screen.getByText("3 constancias sin extracto")).toBeInTheDocument();
   });
 
-  it("sin pendientes la campana lo indica y Ventas no la ve", async () => {
+  it("la campana agrupa las facturas vencidas y los depósitos sin aplicar de Cobranzas", async () => {
+    servidor.use(
+      http.get("*/api/v1/reportes/cuentas-por-cobrar", () =>
+        HttpResponse.json({
+          corte: "2026-12-23",
+          clientes: [],
+          facturas: [
+            { ...facturaResumen, vencido: "1180.00" },
+            { ...facturaResumen, id_comprobante: 901, vencido: "0.00" },
+          ],
+          totales: [
+            {
+              moneda: "PEN",
+              facturas: 2,
+              saldo: "2360.00",
+              vencido: "1180.00",
+              tramos: {},
+              a_favor: "0.00",
+              facturas_a_favor: 0,
+            },
+          ],
+        }),
+      ),
+      http.get("*/api/v1/cobranzas/depositos", ({ request }) =>
+        new URL(request.url).searchParams.get("aplicacion") === "SIN_APLICAR"
+          ? HttpResponse.json({ items: [], total: 2, limite: 1, desplazamiento: 0 })
+          : HttpResponse.json(pagina([])),
+      ),
+      http.get("*/api/v1/cuentas-empresa", () => HttpResponse.json([cuenta()])),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario, enrutador } = renderizarApp("/cuentas");
+
+    await usuario.click(await screen.findByRole("button", { name: "Alertas: 3 pendientes" }));
+    const grupo = await screen.findByRole("region", { name: "Cobranzas" });
+    expect(within(grupo).getByText("1 factura con deuda vencida")).toBeInTheDocument();
+    expect(within(grupo).getByText("Vencido: S/ 1,180.00")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Detracciones" })).not.toBeInTheDocument();
+    await usuario.click(within(grupo).getByText("2 depósitos sin aplicar"));
+    await waitFor(() => expect(enrutador.state.location.search).toBe("?aplicacion=SIN_APLICAR"));
+  });
+
+  it("el Practicante no ve la campana", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
+    renderizarApp("/");
+    expect(await screen.findByRole("navigation", { name: "Menú principal" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Alertas/ })).not.toBeInTheDocument();
+  });
+
+  it("sin pendientes la campana lo indica", async () => {
     servidor.use(
       http.get("*/api/v1/cuentas-empresa", () => HttpResponse.json([cuenta()])),
       ...manejadoresSesion(perfilDe("CONTABILIDAD")),
@@ -113,7 +162,6 @@ describe("Barra superior", () => {
     );
     const { usuario } = renderizarApp("/cuentas");
 
-    expect(screen.queryByRole("button", { name: /^Alertas/ })).not.toBeInTheDocument();
     await usuario.click(
       await screen.findByRole("button", { name: "Copiar número 193-1234567-0-12" }),
     );

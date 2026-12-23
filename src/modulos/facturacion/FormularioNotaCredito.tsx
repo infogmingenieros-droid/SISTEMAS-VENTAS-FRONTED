@@ -3,8 +3,12 @@ import {
   Alert,
   Button,
   Card,
+  Divider,
+  Grid,
   Group,
+  Paper,
   Select,
+  SimpleGrid,
   Stack,
   Table,
   Text,
@@ -12,18 +16,25 @@ import {
   Title,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
-import { IconTrash } from "@tabler/icons-react";
+import { IconChevronDown, IconCopy, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { useNavigate } from "react-router";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
-import type { BorradorSalida, ComprobanteDetalle } from "@/api/esquema";
+import type { BorradorSalida, Calculo, ComprobanteDetalle } from "@/api/esquema";
+import { consultasReferencia } from "@/api/referencias";
 import { CampoMonto, SelectorCliente } from "@/diseno/campos";
 import { erroresPorCampo, textoOpcional } from "@/diseno/formularios";
+import { TarjetaResumen } from "@/diseno/TarjetaResumen";
+import { consultasClientes } from "@/modulos/clientes/consultas";
+import { estimarTotales, type TotalesEstimados } from "@/modulos/facturacion/calculos";
 import {
   consultasFacturacion,
+  NOTAS_PARCIALES,
   NOTAS_TOTALES,
+  nombreTipoNota,
   nuevaClave,
   TIPOS_NOTA,
   type TipoNota,
@@ -34,9 +45,11 @@ import {
   EditorLineas,
   type LineaEditable,
   lineaVacia,
+  valorVentaEstimado,
 } from "@/modulos/facturacion/EditorLineas";
-import { decimalParaApi } from "@/utilidades/decimal";
-import { formatearFecha, formatearMoneda } from "@/utilidades/formato";
+import { FilaResumen, ResumenComprobante } from "@/modulos/facturacion/ResumenComprobante";
+import { decimalParaApi, sumar } from "@/utilidades/decimal";
+import { formatearFecha, formatearMoneda, hoyEnLima } from "@/utilidades/formato";
 import { montoParaApi } from "@/utilidades/montos";
 
 interface FacturaElegida {
@@ -194,19 +207,29 @@ export function valoresDeNota(b?: BorradorSalida, factura?: ComprobanteDetalle):
 function Seccion({
   titulo,
   descripcion,
+  destacada = false,
   children,
 }: {
   titulo: string;
   descripcion?: string;
+  /** Resalta la sección que define el importe de la nota (tipos parciales). */
+  destacada?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Card>
+    <Card
+      style={
+        destacada
+          ? { borderColor: "var(--mantine-primary-color-filled)", borderWidth: 1 }
+          : undefined
+      }
+      withBorder
+    >
       <Title order={4} fz="md">
         {titulo}
       </Title>
       {descripcion && (
-        <Text size="xs" c="dimmed" mb="md">
+        <Text size="xs" c={destacada ? undefined : "dimmed"} mb="md">
           {descripcion}
         </Text>
       )}
@@ -241,6 +264,7 @@ export function FormularioNotaCredito({
   alGuardar: (borrador: BorradorSalida) => void;
 }) {
   const clienteConsultas = useQueryClient();
+  const navegar = useNavigate();
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [idCliente, setIdCliente] = useState<string | null>(
     borrador
@@ -266,6 +290,29 @@ export function FormularioNotaCredito({
     enabled: idCliente !== null && !soloLectura,
   });
   const elegidas = new Set(v.facturas.map((f) => f.id_factura));
+  const clienteElegido = useQuery({
+    ...consultasClientes.detalle(Number(idCliente)),
+    enabled: idCliente !== null && !borrador && !facturaInicial,
+  });
+  const [mostrarLineas, setMostrarLineas] = useState(false);
+  const opcionesFactura = (facturas.data?.items ?? [])
+    .filter((f) => !elegidas.has(f.id_comprobante))
+    .map((f) => ({
+      value: String(f.id_comprobante),
+      label: `${f.numero_comprobante} · ${formatearFecha(f.fecha_emision)} · ${formatearMoneda(f.total, f.moneda)}`,
+    }));
+  const agregarFactura = (valor: string | null) => {
+    const factura = facturas.data?.items.find((f) => String(f.id_comprobante) === valor);
+    if (factura) {
+      formulario.insertListItem("facturas", {
+        clave: nuevaClave(),
+        id_factura: factura.id_comprobante,
+        numero: factura.numero_comprobante,
+        total: factura.total ?? "0",
+        monto_afectado: "",
+      });
+    }
+  };
 
   const guardar = useMutation({
     mutationFn: (valores: ValoresNota) =>
@@ -290,13 +337,41 @@ export function FormularioNotaCredito({
     },
   });
 
-  const totalesDescripcion = NOTAS_TOTALES.includes(v.codigo_tipo_nota)
-    ? "Opcional: si la factura tiene sus líneas completas, la nota las copia."
+  const esTotal = NOTAS_TOTALES.includes(v.codigo_tipo_nota);
+  const esParcial = NOTAS_PARCIALES.includes(v.codigo_tipo_nota);
+  const conLineas = lineasConDatos(v.conceptos).length > 0;
+  const lineasColapsadas = esTotal && !mostrarLineas && !conLineas;
+  const varias = v.facturas.length > 1;
+  const tasaIgv = useQuery({ ...consultasReferencia.tasaIgv(hoyEnLima()), enabled: !soloLectura });
+  const estimado = estimarTotales(valorVentaEstimado(v.conceptos), tasaIgv.data?.porcentaje);
+  const datosCliente =
+    borrador?.cliente ??
+    (facturaInicial
+      ? {
+          nombre_empresa: facturaInicial.cliente_razon_social,
+          nro_documento: facturaInicial.cliente_numero_documento,
+        }
+      : clienteElegido.data);
+  const clienteFijo = soloLectura || v.facturas.length > 0;
+
+  const totalesDescripcion = esTotal
+    ? "La nota afecta el 100 % de la factura y copia sus líneas."
     : v.codigo_tipo_nota === "13"
       ? "Opcional: la nota 13 no cambia importes; sus líneas van en 0.00."
       : v.codigo_tipo_nota === "03"
-        ? "La nota 03 corrige la descripción: escriba el texto correcto (DICE / DEBE DECIR) con valor 0.00 y deje en 0.00 el importe afectado."
-        : "Indique los importes que se reducen (sin IGV).";
+        ? "La nota 03 corrige la descripción: escriba el texto correcto (DICE / DEBE DECIR) con valor 0.00."
+        : "Indique los importes que se reducen (sin IGV): su total es el importe que afecta la nota.";
+
+  /** Importe afectado de una factura cuando la nota modifica solo una (lo fija el backend). */
+  const importeUnico = (f: FacturaElegida) => {
+    if (esTotal) {
+      return `100 % · ${formatearMoneda(f.total, moneda)}`;
+    }
+    if (v.codigo_tipo_nota === "13" || v.codigo_tipo_nota === "03") {
+      return formatearMoneda(0, moneda);
+    }
+    return estimado.total ? formatearMoneda(estimado.total, moneda) : "—";
+  };
 
   return (
     <form
@@ -306,173 +381,324 @@ export function FormularioNotaCredito({
       })}
       noValidate
     >
-      <Stack gap="md">
-        {errorGeneral && (
-          <Alert color="red" role="alert">
-            {errorGeneral}
-          </Alert>
-        )}
-        <Seccion titulo="Tipo y motivo">
-          <Select
-            label="Tipo de nota (catálogo 09 de SUNAT)"
-            data={TIPOS_NOTA}
-            allowDeselect={false}
-            disabled={soloLectura}
-            key={formulario.key("codigo_tipo_nota")}
-            {...formulario.getInputProps("codigo_tipo_nota")}
-          />
-          <Textarea
-            label="Motivo"
-            withAsterisk
-            autosize
-            minRows={2}
-            disabled={soloLectura}
-            key={formulario.key("motivo")}
-            {...formulario.getInputProps("motivo")}
-          />
-        </Seccion>
-
-        <Seccion titulo="Facturas que modifica" descripcion="Todas del mismo cliente y moneda.">
-          {!soloLectura && (
-            <Group align="flex-end" grow>
-              <SelectorCliente
-                label="Cliente"
-                soloActivos={false}
-                value={idCliente}
-                onChange={setIdCliente}
-                disabled={v.facturas.length > 0}
-              />
-              <Select
-                label="Agregar factura"
-                placeholder={idCliente ? "Número de la factura" : "Elija primero el cliente"}
-                searchable
-                disabled={idCliente === null}
-                value={null}
-                nothingFoundMessage="Sin facturas"
-                data={(facturas.data?.items ?? [])
-                  .filter((f) => !elegidas.has(f.id_comprobante))
-                  .map((f) => ({
-                    value: String(f.id_comprobante),
-                    label: `${f.numero_comprobante} · ${formatearFecha(f.fecha_emision)} · ${formatearMoneda(f.total, f.moneda)}`,
-                  }))}
-                onChange={(valor) => {
-                  const factura = facturas.data?.items.find(
-                    (f) => String(f.id_comprobante) === valor,
-                  );
-                  if (factura) {
-                    formulario.insertListItem("facturas", {
-                      clave: nuevaClave(),
-                      id_factura: factura.id_comprobante,
-                      numero: factura.numero_comprobante,
-                      total: factura.total ?? "0",
-                      monto_afectado: "",
-                    });
-                  }
-                }}
-              />
-            </Group>
-          )}
-          {formulario.errors.facturas && (
-            <Text size="sm" c="red">
-              {formulario.errors.facturas}
-            </Text>
-          )}
-          {v.facturas.length > 0 && (
-            <Table verticalSpacing="xs" aria-label="Facturas modificadas">
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Factura</Table.Th>
-                  <Table.Th style={{ textAlign: "right" }}>Total</Table.Th>
-                  <Table.Th>Importe afectado</Table.Th>
-                  <Table.Th />
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {v.facturas.map((f, i) => (
-                  <Table.Tr key={f.clave}>
-                    <Table.Td fw={600}>{f.numero}</Table.Td>
-                    <Table.Td style={{ textAlign: "right" }}>
-                      {formatearMoneda(f.total, moneda)}
-                    </Table.Td>
-                    <Table.Td>
-                      <CampoMonto
-                        aria-label={`Importe afectado de ${f.numero}`}
-                        placeholder={v.facturas.length > 1 ? "Obligatorio" : "Opcional"}
-                        moneda={moneda}
-                        allowNegative={false}
-                        disabled={soloLectura}
-                        key={formulario.key(`facturas.${i}.monto_afectado`)}
-                        {...formulario.getInputProps(`facturas.${i}.monto_afectado`)}
-                      />
-                    </Table.Td>
-                    <Table.Td w={48}>
-                      {!soloLectura && (
-                        <ActionIcon
-                          variant="subtle"
-                          color="red"
-                          aria-label={`Quitar ${f.numero}`}
-                          onClick={() => formulario.removeListItem("facturas", i)}
-                        >
-                          <IconTrash size={16} />
-                        </ActionIcon>
-                      )}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          )}
-          {v.facturas.length > 1 && (
-            <Textarea
-              label="Sustento (varias facturas)"
-              withAsterisk
-              autosize
-              disabled={soloLectura}
-              key={formulario.key("sustento_multiple")}
-              {...formulario.getInputProps("sustento_multiple")}
-            />
-          )}
-        </Seccion>
-
-        <Seccion titulo="Líneas" descripcion={totalesDescripcion}>
-          <EditorLineas
-            formulario={formulario}
-            moneda={moneda}
-            entregableObligatorio={false}
-            soloLectura={soloLectura}
-          />
-        </Seccion>
-
-        {v.codigo_tipo_nota === "13" && (
-          <Seccion
-            titulo="Nuevo cronograma de cuotas"
-            descripcion="Reemplaza las cuotas pendientes de la factura; deben sumar su neto pendiente."
-          >
-            {formulario.errors.cuotas && (
-              <Text size="sm" c="red">
-                {formulario.errors.cuotas}
-              </Text>
+      <Grid gap="lg">
+        <Grid.Col span={{ base: 12, lg: 8 }}>
+          <Stack gap="md">
+            {errorGeneral && (
+              <Alert color="red" role="alert">
+                {errorGeneral}
+              </Alert>
             )}
-            <EditorCuotas formulario={formulario} moneda={moneda} soloLectura={soloLectura} />
-          </Seccion>
-        )}
+            <Seccion titulo="Tipo y motivo">
+              <Select
+                label="Tipo de nota (catálogo 09 de SUNAT)"
+                data={TIPOS_NOTA}
+                allowDeselect={false}
+                disabled={soloLectura}
+                key={formulario.key("codigo_tipo_nota")}
+                {...formulario.getInputProps("codigo_tipo_nota")}
+              />
+              <Textarea
+                label="Motivo"
+                withAsterisk
+                autosize
+                minRows={2}
+                placeholder="Sustento que se imprime en la nota"
+                disabled={soloLectura}
+                key={formulario.key("motivo")}
+                {...formulario.getInputProps("motivo")}
+              />
+            </Seccion>
 
-        <Textarea
-          label="Observación"
-          autosize
-          minRows={2}
-          disabled={soloLectura}
-          key={formulario.key("observacion")}
-          {...formulario.getInputProps("observacion")}
-        />
-        {!soloLectura && (
-          <Group justify="flex-end">
-            <Button type="submit" loading={guardar.isPending}>
-              {borrador ? "Guardar cambios" : "Guardar borrador"}
-            </Button>
-          </Group>
-        )}
-      </Stack>
+            <Seccion titulo="Facturas que modifica" descripcion="Todas del mismo cliente y moneda.">
+              {clienteFijo ? (
+                datosCliente && (
+                  <TarjetaResumen
+                    datos={[
+                      { etiqueta: "Cliente", valor: datosCliente.nombre_empresa },
+                      { etiqueta: "RUC", valor: datosCliente.nro_documento },
+                    ]}
+                  />
+                )
+              ) : (
+                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+                  <SelectorCliente
+                    label="Cliente"
+                    withAsterisk
+                    soloActivos={false}
+                    value={idCliente}
+                    onChange={setIdCliente}
+                  />
+                  <Select
+                    label="Factura"
+                    placeholder={
+                      idCliente ? "Busque por número de factura" : "Elija primero el cliente"
+                    }
+                    searchable
+                    disabled={idCliente === null}
+                    value={null}
+                    nothingFoundMessage="Sin facturas"
+                    data={opcionesFactura}
+                    onChange={agregarFactura}
+                  />
+                </SimpleGrid>
+              )}
+              {clienteFijo && !soloLectura && (
+                <Select
+                  label="Agregar factura"
+                  placeholder="Busque por número de factura"
+                  searchable
+                  value={null}
+                  nothingFoundMessage="Sin facturas"
+                  data={opcionesFactura}
+                  onChange={agregarFactura}
+                />
+              )}
+              {formulario.errors.facturas && (
+                <Text size="sm" c="red">
+                  {formulario.errors.facturas}
+                </Text>
+              )}
+              {v.facturas.length > 0 && (
+                <Table verticalSpacing="xs" aria-label="Facturas modificadas" className="gm-tabla">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>Factura</Table.Th>
+                      <Table.Th style={{ textAlign: "right" }}>Total</Table.Th>
+                      <Table.Th style={{ textAlign: "right" }}>Importe afectado</Table.Th>
+                      <Table.Th w={48} />
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {v.facturas.map((f, i) => (
+                      <Table.Tr key={f.clave}>
+                        <Table.Td fw={600}>{f.numero}</Table.Td>
+                        <Table.Td style={{ textAlign: "right" }} className="gm-numero">
+                          {formatearMoneda(f.total, moneda)}
+                        </Table.Td>
+                        <Table.Td style={{ textAlign: "right" }}>
+                          {varias ? (
+                            <CampoMonto
+                              aria-label={`Importe afectado de ${f.numero}`}
+                              withAsterisk
+                              placeholder="0.00"
+                              moneda={moneda}
+                              allowNegative={false}
+                              disabled={soloLectura}
+                              styles={{ input: { textAlign: "right" } }}
+                              classNames={{
+                                input: esParcial ? "gm-numero gm-campo-destacado" : "gm-numero",
+                              }}
+                              key={formulario.key(`facturas.${i}.monto_afectado`)}
+                              {...formulario.getInputProps(`facturas.${i}.monto_afectado`)}
+                            />
+                          ) : (
+                            <span
+                              className={esParcial ? "gm-importe-destacado gm-numero" : "gm-numero"}
+                            >
+                              {importeUnico(f)}
+                            </span>
+                          )}
+                        </Table.Td>
+                        <Table.Td>
+                          {!soloLectura && (
+                            <ActionIcon
+                              variant="subtle"
+                              color="red"
+                              aria-label={`Quitar ${f.numero}`}
+                              onClick={() => formulario.removeListItem("facturas", i)}
+                            >
+                              <IconTrash size={16} />
+                            </ActionIcon>
+                          )}
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              )}
+              {varias && (
+                <Textarea
+                  label="Sustento (varias facturas)"
+                  withAsterisk
+                  autosize
+                  disabled={soloLectura}
+                  key={formulario.key("sustento_multiple")}
+                  {...formulario.getInputProps("sustento_multiple")}
+                />
+              )}
+            </Seccion>
+
+            <Seccion
+              titulo="Líneas"
+              descripcion={totalesDescripcion}
+              destacada={esParcial && !soloLectura}
+            >
+              {lineasColapsadas ? (
+                <Paper withBorder radius="md" p="md" bg="var(--gm-superficie-suave)">
+                  <Group justify="space-between" gap="sm">
+                    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                      <IconCopy size={20} color="var(--mantine-color-dimmed)" aria-hidden />
+                      <Text size="sm">
+                        Las líneas se copian de la factura afectada; no necesita escribirlas.
+                      </Text>
+                    </Group>
+                    {!soloLectura && (
+                      <Button
+                        variant="subtle"
+                        size="compact-sm"
+                        rightSection={<IconChevronDown size={14} />}
+                        onClick={() => setMostrarLineas(true)}
+                      >
+                        Escribir las líneas
+                      </Button>
+                    )}
+                  </Group>
+                </Paper>
+              ) : (
+                <>
+                  <EditorLineas
+                    formulario={formulario}
+                    moneda={moneda}
+                    entregableObligatorio={false}
+                    soloLectura={soloLectura}
+                  />
+                  {esTotal && !soloLectura && (
+                    <Button
+                      variant="subtle"
+                      size="compact-sm"
+                      w="fit-content"
+                      leftSection={<IconCopy size={14} />}
+                      onClick={() => {
+                        formulario.setFieldValue("conceptos", [lineaVacia()]);
+                        setMostrarLineas(false);
+                      }}
+                    >
+                      Usar las líneas de la factura
+                    </Button>
+                  )}
+                </>
+              )}
+            </Seccion>
+
+            {v.codigo_tipo_nota === "13" && (
+              <Seccion
+                titulo="Nuevo cronograma de cuotas"
+                descripcion="Reemplaza las cuotas pendientes de la factura; deben sumar su neto pendiente."
+              >
+                {formulario.errors.cuotas && (
+                  <Text size="sm" c="red">
+                    {formulario.errors.cuotas}
+                  </Text>
+                )}
+                <EditorCuotas formulario={formulario} moneda={moneda} soloLectura={soloLectura} />
+              </Seccion>
+            )}
+
+            <Seccion titulo="Observación">
+              <Textarea
+                aria-label="Observación"
+                placeholder="Texto adicional que se imprime en la nota (opcional)"
+                autosize
+                minRows={2}
+                disabled={soloLectura}
+                key={formulario.key("observacion")}
+                {...formulario.getInputProps("observacion")}
+              />
+            </Seccion>
+          </Stack>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, lg: 4 }}>
+          <ResumenNota
+            valores={v}
+            moneda={moneda}
+            calculo={borrador?.calculo}
+            modificado={formulario.isDirty()}
+            estimado={estimado}
+            tasaIgv={tasaIgv.data?.porcentaje}
+            lineasDeFactura={esTotal && !conLineas}
+            soloLectura={soloLectura}
+            guardando={guardar.isPending}
+            esNuevo={borrador === undefined}
+            alCancelar={() => navegar("/borradores")}
+          />
+        </Grid.Col>
+      </Grid>
     </form>
+  );
+}
+
+/** Resumen lateral de la nota: tipo del catálogo 09, facturas afectadas e importes. */
+function ResumenNota({
+  valores,
+  moneda,
+  calculo,
+  modificado,
+  estimado,
+  tasaIgv,
+  lineasDeFactura,
+  soloLectura,
+  guardando,
+  esNuevo,
+  alCancelar,
+}: {
+  valores: ValoresNota;
+  moneda: string;
+  calculo: Calculo | null | undefined;
+  modificado: boolean;
+  estimado: TotalesEstimados;
+  tasaIgv: string | undefined;
+  /** Anulación o devolución total sin líneas propias: los importes son los de la factura. */
+  lineasDeFactura: boolean;
+  soloLectura: boolean;
+  guardando: boolean;
+  esNuevo: boolean;
+  alCancelar: () => void;
+}) {
+  const usarCalculo = calculo !== null && calculo !== undefined && !modificado;
+  const ceros = valores.codigo_tipo_nota === "13";
+  const totalFacturas = sumar(valores.facturas.map((f) => f.total));
+  let gravadas: string;
+  let igv: string;
+  let total: string;
+  let porcentaje = tasaIgv;
+  if (usarCalculo) {
+    gravadas = formatearMoneda(calculo.valor_venta, moneda);
+    igv = formatearMoneda(calculo.igv, moneda);
+    total = formatearMoneda(calculo.total, moneda);
+    porcentaje = calculo.tasa_igv;
+  } else if (ceros) {
+    gravadas = igv = total = formatearMoneda(0, moneda);
+  } else if (lineasDeFactura) {
+    gravadas = igv = "De la factura";
+    total = valores.facturas.length > 0 ? formatearMoneda(totalFacturas, moneda) : "—";
+  } else {
+    gravadas = formatearMoneda(estimado.valorVenta, moneda);
+    igv = formatearMoneda(estimado.igv, moneda);
+    total = formatearMoneda(estimado.total, moneda);
+  }
+  return (
+    <ResumenComprobante
+      calculado={usarCalculo}
+      fechaCalculo={usarCalculo ? formatearFecha(calculo.fecha_referencia) : undefined}
+      soloLectura={soloLectura}
+      guardando={guardando}
+      textoGuardar={esNuevo ? "Guardar borrador" : "Guardar cambios"}
+      alCancelar={alCancelar}
+    >
+      <FilaResumen etiqueta="Tipo (catálogo 09)" valor={valores.codigo_tipo_nota} />
+      <Text size="sm" fw={500} mt={-6}>
+        {nombreTipoNota(valores.codigo_tipo_nota).replace(/^\d+ · /, "")}
+      </Text>
+      <FilaResumen
+        etiqueta={valores.facturas.length > 1 ? "Facturas afectadas" : "Factura afectada"}
+        valor={valores.facturas.map((f) => f.numero).join(", ") || "—"}
+      />
+      <FilaResumen etiqueta="Moneda" valor={moneda} />
+      <Divider />
+      <FilaResumen etiqueta="Op. gravadas (valor de venta)" valor={gravadas} />
+      <FilaResumen etiqueta={`IGV${porcentaje ? ` (${Number(porcentaje)} %)` : ""}`} valor={igv} />
+      <FilaResumen etiqueta="Importe total" valor={total} destacado />
+    </ResumenComprobante>
   );
 }

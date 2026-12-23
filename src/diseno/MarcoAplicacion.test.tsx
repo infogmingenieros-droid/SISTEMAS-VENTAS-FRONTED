@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { perfilDe } from "@/pruebas/datos";
 import { renderizarApp } from "@/pruebas/renderizar";
 import { manejadoresSesion, problema, servidor } from "@/pruebas/servidor";
@@ -71,5 +71,34 @@ describe("Marco de la aplicación", () => {
     await waitFor(() =>
       expect(window.localStorage.getItem("gm-ventas:menu-colapsado")).toBe("true"),
     );
+  });
+
+  describe("en escritorio", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("el riel colapsado se despliega al pasar el puntero y se puede fijar", async () => {
+      const original = window.matchMedia;
+      vi.stubGlobal("matchMedia", (consulta: string) => ({
+        ...original(consulta),
+        matches: consulta.includes("min-width"),
+      }));
+      window.localStorage.setItem("gm-ventas:menu-colapsado", "true");
+      servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
+      const { usuario } = renderizarApp("/");
+
+      const menu = await screen.findByRole("navigation", { name: "Menú principal" });
+      expect(
+        await within(menu).findByRole("button", { name: "Expandir menú" }),
+      ).toBeInTheDocument();
+      await usuario.hover(menu);
+      const fijar = await within(menu).findByRole("button", { name: "Fijar menú" });
+      await usuario.click(fijar);
+      await waitFor(() =>
+        expect(window.localStorage.getItem("gm-ventas:menu-colapsado")).toBe("false"),
+      );
+      expect(
+        await within(menu).findByRole("button", { name: "Colapsar menú" }),
+      ).toBeInTheDocument();
+    });
   });
 });

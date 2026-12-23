@@ -10,6 +10,7 @@ import {
   Stack,
   Text,
   Textarea,
+  TextInput,
   Tooltip,
 } from "@mantine/core";
 import type { UseFormReturnType } from "@mantine/form";
@@ -195,6 +196,9 @@ export function valorVentaEstimado(lineas: readonly LineaEditable[]): string {
   );
 }
 
+/** Cifras alineadas a la derecha dentro del campo, como en la representación impresa. */
+const ALINEADO_DERECHA = { input: { textAlign: "right" as const } };
+
 interface FormularioConLineas {
   conceptos: LineaEditable[];
 }
@@ -237,38 +241,24 @@ export function EditorLineas<T extends FormularioConLineas>({
     <Stack gap="sm">
       {lineas.map((linea, i) => (
         <Paper key={linea.clave} withBorder p="sm" radius="md">
-          <Group justify="space-between" mb={6}>
+          <Group justify="space-between" mb={6} h={28}>
             <Text size="sm" fw={600}>
               Línea {i + 1}
             </Text>
-            <Group gap="xs">
-              <Text size="sm" c="dimmed">
-                Importe:{" "}
-                <Text span fw={600} c="var(--mantine-color-text)">
-                  {formatearMoneda(
-                    multiplicar(
-                      linea.cantidad,
-                      linea.valor_unitario === "" ? 0 : linea.valor_unitario,
-                    ) ?? 0,
-                    moneda,
-                  )}
-                </Text>
-              </Text>
-              {!soloLectura && lineas.length > 1 && (
-                <Tooltip label="Quitar línea">
-                  <ActionIcon
-                    variant="subtle"
-                    color="red"
-                    aria-label={`Quitar línea ${i + 1}`}
-                    onClick={() => f.removeListItem("conceptos", i)}
-                  >
-                    <IconTrash size={16} />
-                  </ActionIcon>
-                </Tooltip>
-              )}
-            </Group>
+            {!soloLectura && lineas.length > 1 && (
+              <Tooltip label="Quitar línea">
+                <ActionIcon
+                  variant="subtle"
+                  color="red"
+                  aria-label={`Quitar línea ${i + 1}`}
+                  onClick={() => f.removeListItem("conceptos", i)}
+                >
+                  <IconTrash size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
           </Group>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm" verticalSpacing="sm">
             <Select
               label="Servicio (catálogo)"
               withAsterisk={entregableObligatorio}
@@ -285,23 +275,26 @@ export function EditorLineas<T extends FormularioConLineas>({
               withAsterisk
               autosize
               minRows={1}
+              placeholder="Texto que se imprime en el comprobante"
               disabled={soloLectura}
               key={f.key(`conceptos.${i}.descripcion`)}
               {...f.getInputProps(`conceptos.${i}.descripcion`)}
             />
           </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm" mt="sm">
+          <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm" verticalSpacing="sm" mt="sm">
             <NumberInput
               label="Cantidad"
               min={0}
               decimalScale={6}
               hideControls
               disabled={soloLectura}
+              styles={ALINEADO_DERECHA}
+              classNames={{ input: "gm-numero" }}
               key={f.key(`conceptos.${i}.cantidad`)}
               {...f.getInputProps(`conceptos.${i}.cantidad`)}
             />
             <Select
-              label="Unidad"
+              label="Unidad SUNAT"
               data={UNIDADES}
               allowDeselect={false}
               disabled={soloLectura}
@@ -315,8 +308,25 @@ export function EditorLineas<T extends FormularioConLineas>({
               decimalScale={6}
               fixedDecimalScale={false}
               disabled={soloLectura}
+              styles={ALINEADO_DERECHA}
               key={f.key(`conceptos.${i}.valor_unitario`)}
               {...f.getInputProps(`conceptos.${i}.valor_unitario`)}
+            />
+            <TextInput
+              label="Importe"
+              readOnly
+              tabIndex={-1}
+              aria-label={`Importe de la línea ${i + 1}`}
+              value={formatearMoneda(
+                multiplicar(
+                  linea.cantidad,
+                  linea.valor_unitario === "" ? 0 : linea.valor_unitario,
+                ) ?? 0,
+                moneda,
+              )}
+              styles={ALINEADO_DERECHA}
+              classNames={{ input: "gm-numero gm-campo-lectura" }}
+              fw={600}
             />
           </SimpleGrid>
         </Paper>
@@ -332,9 +342,9 @@ export function EditorLineas<T extends FormularioConLineas>({
         </Button>
       )}
       <Group justify="flex-end">
-        <Text size="sm">
-          Valor de venta estimado:{" "}
-          <Text span fw={700}>
+        <Text size="sm" c="dimmed">
+          Valor de venta (sin IGV):{" "}
+          <Text span fw={700} c="var(--mantine-color-text)" className="gm-numero">
             {formatearMoneda(valorVentaEstimado(lineas), moneda)}
           </Text>
         </Text>

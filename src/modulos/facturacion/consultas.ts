@@ -11,6 +11,7 @@ export const consultasFacturacion = {
     tipo?: TipoBorrador;
     idCliente?: number;
     desplazamiento: number;
+    limite?: number;
   }) =>
     queryOptions({
       queryKey: ["borradores", "lista", f],
@@ -22,13 +23,36 @@ export const consultasFacturacion = {
                 estado: f.estado,
                 tipo: f.tipo,
                 id_contratante: f.idCliente,
-                limite: TAMANO_PAGINA,
+                limite: f.limite ?? TAMANO_PAGINA,
                 desplazamiento: f.desplazamiento,
               },
             },
             signal,
           }),
         ),
+      placeholderData: keepPreviousData,
+    }),
+  /** Cantidad de borradores en un estado (para los contadores de las pestañas). */
+  conteoBorradores: (f: { estado?: EstadoBorrador; tipo?: TipoBorrador; idCliente?: number }) =>
+    queryOptions({
+      queryKey: ["borradores", "conteo", f],
+      queryFn: async ({ signal }) => {
+        const pagina = await resultado(
+          api.GET("/api/v1/borradores", {
+            params: {
+              query: {
+                estado: f.estado,
+                tipo: f.tipo,
+                id_contratante: f.idCliente,
+                limite: 1,
+                desplazamiento: 0,
+              },
+            },
+            signal,
+          }),
+        );
+        return pagina.total;
+      },
       placeholderData: keepPreviousData,
     }),
   borrador: (id: number) =>
@@ -113,6 +137,9 @@ export type TipoNota = (typeof TIPOS_NOTA)[number]["value"];
 
 /** Notas que anulan o devuelven todo: modifican una sola factura y copian sus líneas. */
 export const NOTAS_TOTALES: readonly string[] = ["01", "02", "06"];
+
+/** Notas parciales: el importe sale de sus propias líneas (descuentos, devoluciones por ítem…). */
+export const NOTAS_PARCIALES: readonly string[] = ["04", "05", "07", "09"];
 
 export function nombreTipoNota(codigo: string | null | undefined): string {
   return TIPOS_NOTA.find((t) => t.value === codigo)?.label ?? codigo ?? "—";

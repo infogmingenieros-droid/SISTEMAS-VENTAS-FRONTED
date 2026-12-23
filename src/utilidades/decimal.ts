@@ -80,6 +80,34 @@ export function conIgv(base: string | number, porcentaje: string | number): stri
   return aTexto(redondear(producto, ESCALA * 2 + 2, 2), 2);
 }
 
+/** base × porcentaje / 100 redondeado a `decimales` (ROUND_HALF_UP). No numérico → null. */
+export function porcentajeDe(
+  base: string | number,
+  porcentaje: string | number,
+  decimales = 2,
+): string | null {
+  const x = aEscalado(base);
+  const p = aEscalado(porcentaje);
+  if (x === null || p === null) {
+    return null;
+  }
+  // x × p tiene escala 12; dividir entre 100 equivale a leerlo con escala 14.
+  return aTexto(redondear(x * p, ESCALA * 2 + 2, decimales), decimales);
+}
+
+/** a ÷ b redondeado a `decimales` (ROUND_HALF_UP). Divisor cero o no numérico → null. */
+export function dividir(a: string | number, b: string | number, decimales = 2): string | null {
+  const x = aEscalado(a);
+  const y = aEscalado(b);
+  if (x === null || y === null || y === 0n) {
+    return null;
+  }
+  // Cociente con escala 8 (truncado): basta para redondear bien a 2 decimales.
+  const negativo = x < 0n !== y < 0n;
+  const magnitud = ((x < 0n ? -x : x) * 10n ** 8n) / (y < 0n ? -y : y);
+  return aTexto(redondear(negativo ? -magnitud : magnitud, 8, decimales), decimales);
+}
+
 /** Valor para la API con hasta `decimales` decimales (cantidad 6, tipo de cambio 4…). */
 export function decimalParaApi(
   valor: string | number | null | undefined,

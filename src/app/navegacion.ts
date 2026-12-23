@@ -91,7 +91,7 @@ export const MENU: readonly SeccionMenu[] = [
     titulo: "Facturación",
     items: [
       {
-        etiqueta: "Borradores",
+        etiqueta: "Emisión",
         ruta: "/borradores",
         icono: IconFilePencil,
         permisos: ["comprobantes:leer"],
