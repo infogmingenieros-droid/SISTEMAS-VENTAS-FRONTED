@@ -66,7 +66,7 @@ describe("Marco de la aplicación", () => {
     servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
     const { usuario } = renderizarApp("/");
 
-    await usuario.click(await screen.findByRole("button", { name: "Colapsar menú" }));
+    await usuario.click(await screen.findByRole("button", { name: "Ocultar menú" }));
 
     await waitFor(() =>
       expect(window.localStorage.getItem("gm-ventas:menu-colapsado")).toBe("true"),
@@ -96,9 +96,7 @@ describe("Marco de la aplicación", () => {
       await waitFor(() =>
         expect(window.localStorage.getItem("gm-ventas:menu-colapsado")).toBe("false"),
       );
-      expect(
-        await within(menu).findByRole("button", { name: "Colapsar menú" }),
-      ).toBeInTheDocument();
+      expect(await within(menu).findByRole("button", { name: "Ocultar menú" })).toBeInTheDocument();
     });
   });
 });

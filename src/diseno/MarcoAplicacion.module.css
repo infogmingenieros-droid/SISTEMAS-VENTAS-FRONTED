@@ -58,14 +58,16 @@
  * relleno final permite que la última («Ajustes de saldo», «Parámetros»…) quede entera a la vista.
  */
 .desplazable {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  min-height: 0;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
 .listaMenu {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px var(--mantine-spacing-sm) 28px;
+  /* El difuminado (16 px) solo cubre relleno: la última opción siempre queda entera. */
+  padding: 10px var(--mantine-spacing-sm) 40px;
 }
 
 .seccion {

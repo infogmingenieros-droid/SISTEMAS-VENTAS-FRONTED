@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { estimarDetraccion, estimarTotales, tipoOperacion } from "@/modulos/facturacion/calculos";
+import {
+  describirTipoOperacion,
+  estimarDetraccion,
+  estimarTotales,
+  tipoOperacion,
+} from "@/modulos/facturacion/calculos";
 
 describe("Estimación del resumen del comprobante", () => {
   it("calcula el IGV redondeado al céntimo y el total", () => {
@@ -47,5 +52,13 @@ describe("Estimación del resumen del comprobante", () => {
     expect(tipoOperacion(true)).toBe("1001 · Sujeta a detracción");
     expect(tipoOperacion(false)).toBe("0101 · Venta interna");
     expect(tipoOperacion(null)).toBe("—");
+  });
+
+  it("describe el tipo de operación registrado con el catálogo 51", () => {
+    expect(describirTipoOperacion("1001")).toBe("1001 · Operación sujeta a detracción");
+    expect(describirTipoOperacion("0101")).toBe("0101 · Venta interna");
+    expect(describirTipoOperacion("0200")).toBe("0200");
+    expect(describirTipoOperacion(null)).toBeNull();
+    expect(describirTipoOperacion(" ")).toBeNull();
   });
 });

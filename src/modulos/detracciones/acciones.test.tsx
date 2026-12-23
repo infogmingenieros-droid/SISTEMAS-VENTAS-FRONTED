@@ -59,14 +59,13 @@ describe("Acciones de detracciones", () => {
     );
     const { usuario } = renderizarApp("/detracciones");
 
-    await usuario.click(await screen.findByRole("button", { name: "Acciones de E001-00000037" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Ver detalle" }));
+    const tabla = await screen.findByRole("table", { name: "Detracciones" });
+    await usuario.click(await within(tabla).findByRole("button", { name: "Ver detalle" }));
     let dialogo = await screen.findByRole("dialog");
     expect(within(dialogo).getByText("Quinto día hábil del mes siguiente.")).toBeInTheDocument();
     await usuario.keyboard("{Escape}");
 
-    await usuario.click(screen.getByRole("button", { name: "Acciones de E001-00000037" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Marcar no ubicada" }));
+    await usuario.click(within(tabla).getByRole("button", { name: "Marcar no ubicada" }));
     dialogo = await screen.findByRole("dialog");
     await usuario.type(
       within(dialogo).getByRole("textbox", { name: /Observación/ }),
@@ -112,8 +111,7 @@ describe("Acciones de detracciones", () => {
     const { usuario } = renderizarApp("/detracciones/extracto?vista=movimientos");
 
     expect(await screen.findByText("E001-37")).toBeInTheDocument();
-    await usuario.click(screen.getByRole("button", { name: "Acciones de 44444444" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Deshacer conciliación" }));
+    await usuario.click(screen.getByRole("button", { name: "Deshacer conciliación de 44444444" }));
     const dialogo = await screen.findByRole("dialog");
     await usuario.type(
       within(dialogo).getByRole("textbox", { name: /Motivo/ }),

@@ -201,3 +201,78 @@ table,
   background-color: var(--mantine-primary-color-light);
   font-weight: 600;
 }
+
+/*
+ * Indicador que filtra el listado (Detracciones): tarjeta con franja superior del acento
+ * semántico; el activo se marca con el borde y un fondo tenue del mismo acento.
+ */
+.gm-indicador-filtro {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  width: 100%;
+  height: 100%;
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  border: 1px solid var(--mantine-color-default-border);
+  border-top: 3px solid var(--gm-acento);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-xs);
+  text-align: start;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.gm-indicador-filtro:hover {
+  box-shadow: var(--mantine-shadow-sm);
+  border-color: color-mix(in srgb, var(--gm-acento) 45%, var(--mantine-color-default-border));
+  border-top-color: var(--gm-acento);
+}
+
+.gm-indicador-filtro:focus-visible {
+  outline: 2px solid var(--gm-acento);
+  outline-offset: 2px;
+}
+
+.gm-indicador-filtro[data-activo] {
+  border-color: var(--gm-acento);
+  background-color: color-mix(in srgb, var(--gm-acento) 7%, var(--mantine-color-body));
+  box-shadow: 0 0 0 1px var(--gm-acento);
+}
+
+/* Zona para soltar o elegir el archivo de un extracto (importador). */
+.gm-zona-archivo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 168px;
+  padding: var(--mantine-spacing-lg);
+  border: 1.5px dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+  background-color: var(--gm-superficie-suave);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.gm-zona-archivo[data-con-archivo] {
+  min-height: 0;
+  border-style: solid;
+  padding: var(--mantine-spacing-md);
+}
+
+.gm-zona-archivo[data-arrastrando] {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: var(--mantine-primary-color-light);
+}
+
+/* Guía de pasos numerada (la numeración va en el texto). */
+.gm-pasos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -25,12 +25,25 @@ export const consultasDetracciones = {
       queryKey: ["detracciones", "resumen"],
       queryFn: ({ signal }) => resultado(api.GET("/api/v1/detracciones/resumen", { signal })),
     }),
+  /** Detracción de una factura, con quién la depositó y el enlace a la constancia. */
+  deFactura: (idComprobante: number) =>
+    queryOptions({
+      queryKey: ["detracciones", "factura", idComprobante],
+      queryFn: ({ signal }) =>
+        resultado(
+          api.GET("/api/v1/detracciones/{id_comprobante}", {
+            params: { path: { id_comprobante: idComprobante } },
+            signal,
+          }),
+        ),
+    }),
   lista: (f: {
     estado?: EstadoDetraccion;
     idCliente?: number;
     desde?: string;
     hasta?: string;
     desplazamiento: number;
+    limite?: number;
   }) =>
     queryOptions({
       queryKey: ["detracciones", "lista", f],
@@ -43,7 +56,7 @@ export const consultasDetracciones = {
                 id_contratante: f.idCliente,
                 desde: f.desde || undefined,
                 hasta: f.hasta || undefined,
-                limite: TAMANO_PAGINA,
+                limite: f.limite ?? TAMANO_PAGINA,
                 desplazamiento: f.desplazamiento,
               },
             },
@@ -52,7 +65,12 @@ export const consultasDetracciones = {
         ),
       placeholderData: keepPreviousData,
     }),
-  vencimientos: (f: { soloVencidas: boolean; obligado?: string; desplazamiento: number }) =>
+  vencimientos: (f: {
+    soloVencidas: boolean;
+    obligado?: string;
+    desplazamiento: number;
+    limite?: number;
+  }) =>
     queryOptions({
       queryKey: ["detracciones", "vencimientos", f],
       queryFn: ({ signal }) =>
@@ -62,7 +80,7 @@ export const consultasDetracciones = {
               query: {
                 solo_vencidas: f.soloVencidas,
                 obligado: f.obligado || undefined,
-                limite: TAMANO_PAGINA,
+                limite: f.limite ?? TAMANO_PAGINA,
                 desplazamiento: f.desplazamiento,
               },
             },
@@ -71,14 +89,18 @@ export const consultasDetracciones = {
         ),
       placeholderData: keepPreviousData,
     }),
-  movimientos: (f: { estado?: EstadoMovimiento; desplazamiento: number }) =>
+  movimientos: (f: { estado?: EstadoMovimiento; desplazamiento: number; limite?: number }) =>
     queryOptions({
       queryKey: ["detracciones", "movimientos", f],
       queryFn: ({ signal }) =>
         resultado(
           api.GET("/api/v1/detracciones/movimientos", {
             params: {
-              query: { estado: f.estado, limite: TAMANO_PAGINA, desplazamiento: f.desplazamiento },
+              query: {
+                estado: f.estado,
+                limite: f.limite ?? TAMANO_PAGINA,
+                desplazamiento: f.desplazamiento,
+              },
             },
             signal,
           }),

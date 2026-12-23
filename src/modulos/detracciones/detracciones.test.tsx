@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import type { DetraccionSalida } from "@/api/esquema";
@@ -66,9 +66,16 @@ describe("Detracciones", () => {
     expect(await screen.findByText("S/ 26,079.00")).toBeInTheDocument();
     const tabla = await screen.findByRole("table", { name: "Detracciones" });
     expect(within(tabla).getByText("16 días de atraso", { exact: false })).toBeInTheDocument();
+    // Contadores por estado (del resumen) y la factura como enlace a su ficha.
+    expect(screen.getByRole("radio", { name: "Todos (13)" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Por depositar (13)" })).toBeInTheDocument();
+    expect(within(tabla).getByRole("link", { name: "E001-00000325" })).toHaveAttribute(
+      "href",
+      "/comprobantes/900",
+    );
+    expect(within(tabla).getByText("por depositar")).toBeInTheDocument();
 
-    await usuario.click(within(tabla).getByRole("button", { name: "Acciones de E001-00000325" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Registrar constancia" }));
+    await usuario.click(within(tabla).getByRole("button", { name: "Registrar constancia" }));
     const dialogo = await screen.findByRole("dialog");
     await usuario.type(
       within(dialogo).getByRole("textbox", { name: /N\.° de constancia/ }),
@@ -103,10 +110,94 @@ describe("Detracciones", () => {
     );
     const { usuario } = renderizarApp("/detracciones?vista=vencimientos");
 
-    expect(await screen.findByText("Deposita GM · 16 días de atraso")).toBeInTheDocument();
+    const tabla = await screen.findByRole("table", { name: "Detracciones" });
+    expect(await within(tabla).findByText("16 días de atraso")).toBeInTheDocument();
+    expect(within(tabla).getByText("GM")).toBeInTheDocument();
+    expect(within(tabla).getByText("por depositar")).toBeInTheDocument();
     await usuario.click(screen.getByRole("radio", { name: "Deposita GM" }));
     await waitFor(() => expect(consultas.at(-1)).toContain("obligado=PROVEEDOR"));
     expect(consultas[0]).toContain("solo_vencidas=true");
+  });
+});
+
+describe("Indicadores de detracciones", () => {
+  it("filtran la tabla con un clic, marcan el activo y lo quitan con otro clic", async () => {
+    const consultas: string[] = [];
+    servidor.use(
+      http.get("*/api/v1/detracciones/resumen", () => HttpResponse.json(RESUMEN)),
+      http.get("*/api/v1/detracciones/vencimientos", ({ request }) => {
+        consultas.push(`vencimientos${new URL(request.url).search}`);
+        return HttpResponse.json(pagina([]));
+      }),
+      http.get("*/api/v1/detracciones", ({ request }) => {
+        consultas.push(`lista${new URL(request.url).search}`);
+        return HttpResponse.json(
+          pagina([
+            detraccion({
+              estado: "REGISTRADA",
+              numero_constancia: "12345678",
+              fecha_deposito: "2026-11-05",
+              depositado_por: "PROVEEDOR",
+              hipervinculo: "https://drive.example/constancia.pdf",
+              conciliada: true,
+              plazo: null,
+            }),
+            detraccion({
+              id_detraccion: 71,
+              id_comprobante: 901,
+              numero_comprobante: "E001-00000326",
+              estado: "NO_APLICA",
+              monto_detraccion: null,
+              observacion: "Factura anulada por la nota de crédito E001-00000080.",
+              plazo: null,
+            }),
+          ]),
+        );
+      }),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    const { usuario } = renderizarApp("/detracciones");
+
+    const tabla = await screen.findByRole("table", { name: "Detracciones" });
+    expect(await within(tabla).findByText("12345678")).toBeInTheDocument();
+    expect(within(tabla).getByText("GM")).toBeInTheDocument();
+    expect(within(tabla).getByRole("link", { name: "Ver constancia" })).toHaveAttribute(
+      "href",
+      "https://drive.example/constancia.pdf",
+    );
+    // Conciliada con el extracto: ya no se edita desde aquí.
+    expect(within(tabla).queryByRole("button", { name: "Editar constancia" })).toBeNull();
+    expect(
+      within(tabla).getByText("Factura anulada por la nota de crédito E001-00000080."),
+    ).toBeInTheDocument();
+
+    const vencidas = screen.getByRole("button", { name: /^Vencidas/ });
+    expect(vencidas).toHaveAttribute("aria-pressed", "false");
+    await usuario.click(vencidas);
+    await waitFor(() => expect(consultas.at(-1)).toContain("vencimientos?solo_vencidas=true"));
+    expect(screen.getByRole("button", { name: /^Vencidas/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await usuario.click(screen.getByRole("button", { name: /^Autodetracciones/ }));
+    await waitFor(() => expect(consultas.at(-1)).toContain("obligado=PROVEEDOR"));
+    expect(consultas.at(-1)).toContain("solo_vencidas=false");
+
+    await usuario.click(screen.getByRole("button", { name: /^Por depositar/ }));
+    await waitFor(() => expect(consultas.at(-1)).toContain("estado=PENDIENTE"));
+    await usuario.click(screen.getByRole("button", { name: /^Por depositar/ }));
+    await waitFor(() => expect(consultas.at(-1)).not.toContain("estado="));
+    expect(screen.getByRole("button", { name: /^Por depositar/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    // Las migas no repiten «Detracciones › Detracciones».
+    const migas = screen.getByRole("navigation", { name: "Ruta de navegación" });
+    expect(within(migas).getAllByText("Detracciones")).toHaveLength(1);
+
+    await usuario.click(screen.getByRole("button", { name: /^Sin extracto del BN/ }));
+    expect(await screen.findByRole("heading", { name: "Extracto BN (SPOT)" })).toBeInTheDocument();
   });
 });
 
@@ -227,8 +318,9 @@ describe("Extracto del Banco de la Nación", () => {
     );
     const { usuario } = renderizarApp("/detracciones/extracto?vista=movimientos");
 
-    await usuario.click(await screen.findByRole("button", { name: "Acciones de 55555555" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Conciliar con una factura" }));
+    await usuario.click(
+      await screen.findByRole("button", { name: "Conciliar con una factura de 55555555" }),
+    );
     const dialogo = await screen.findByRole("dialog");
     await usuario.type(within(dialogo).getByRole("textbox", { name: "N.° de la factura" }), "325");
     await usuario.click(within(dialogo).getByRole("combobox", { name: "Factura" }));
@@ -236,5 +328,65 @@ describe("Extracto del Banco de la Nación", () => {
     await usuario.click(within(dialogo).getByRole("button", { name: "Conciliar" }));
 
     await waitFor(() => expect(enviado).toEqual({ id_comprobante: 900, depositado_por: null }));
+  });
+});
+
+describe("Extracto BN (SPOT)", () => {
+  it("cuenta los movimientos por estado y, sin extracto, lleva a importarlo", async () => {
+    servidor.use(
+      http.get("*/api/v1/detracciones/resumen", () =>
+        HttpResponse.json({
+          ...RESUMEN,
+          movimientos_por_estado: { PENDIENTE: 2, OBSERVADO: 1, CONCILIADO: 7 },
+        }),
+      ),
+      http.get("*/api/v1/detracciones/movimientos", () => HttpResponse.json(pagina([]))),
+      http.get("*/api/v1/cuentas-empresa", () =>
+        HttpResponse.json([
+          {
+            id_cuenta_empresa: 4,
+            id_banco: 9,
+            banco: "Banco de la Nación",
+            moneda: "PEN",
+            tipo_cuenta: "DETRACCIONES",
+            numero_cuenta: "00-000-000000",
+            cci: null,
+            descripcion: null,
+            activa: true,
+          },
+        ]),
+      ),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    const { usuario } = renderizarApp("/detracciones/extracto?vista=movimientos");
+
+    expect(await screen.findByRole("heading", { name: "Extracto BN (SPOT)" })).toBeInTheDocument();
+    expect(await screen.findByText("Cta. detracciones 00-000-000000")).toBeInTheDocument();
+    // Solo «Extracto del BN» queda resaltada en el menú (no también «Detracciones»).
+    const menu = screen.getByRole("navigation", { name: "Menú principal" });
+    expect(within(menu).getAllByRole("link", { current: "page" })).toHaveLength(1);
+    expect(await screen.findByRole("radio", { name: "Todos (10)" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Por conciliar (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Observados (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Conciliados (7)" })).toBeInTheDocument();
+
+    await usuario.click(await screen.findByRole("button", { name: "Ir a importar extracto" }));
+    expect(await screen.findByText("1. Descargue el reporte")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Seleccionar archivo" })).toBeInTheDocument();
+  });
+
+  it("la zona de archivo acepta el archivo soltado, lo muestra y permite quitarlo", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("CONTABILIDAD")));
+    const { usuario } = renderizarApp("/detracciones/extracto");
+
+    const zona = await screen.findByRole("region", { name: /Archivo del extracto/ });
+    const archivo = new File(["Número de constancia;Fecha\n1;2"], "bn.csv", { type: "text/csv" });
+    fireEvent.dragOver(zona, { dataTransfer: { files: [archivo] } });
+    fireEvent.drop(zona, { dataTransfer: { files: [archivo] } });
+
+    expect(await screen.findByText("bn.csv")).toBeInTheDocument();
+    expect(screen.getByText(/listo para revisar/)).toBeInTheDocument();
+    await usuario.click(screen.getByRole("button", { name: "Quitar el archivo" }));
+    expect(await screen.findByText("Arrastre el archivo aquí")).toBeInTheDocument();
   });
 });

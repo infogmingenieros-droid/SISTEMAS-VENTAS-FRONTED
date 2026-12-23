@@ -13,13 +13,12 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import {
   IconChevronDown,
   IconEdit,
-  IconExternalLink,
-  IconFilePlus,
   IconLink,
   IconPencil,
   IconReceiptRefund,
@@ -41,6 +40,8 @@ import { notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
 import { ESTADOS_COBRANZA } from "@/modulos/cobranzas/consultas";
 import { DialogoBloqueado, DialogoDatosInternos } from "@/modulos/facturacion/AccionesComprobante";
+import { BloquesFactura, BotonArchivo } from "@/modulos/facturacion/BloquesComprobante";
+import { describirTipoOperacion } from "@/modulos/facturacion/calculos";
 import { consultasFacturacion, nombreTipoNota } from "@/modulos/facturacion/consultas";
 import { aplanarContratos } from "@/modulos/facturacion/FormularioFactura";
 import { consultasProyectos, nombreContrato } from "@/modulos/proyectos/consultas";
@@ -132,24 +133,62 @@ function DialogoEnlaces({
   );
 }
 
-function Enlace({ etiqueta, url }: { etiqueta: string; url: string | null }) {
-  return url ? (
-    <Button
-      component="a"
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      variant="light"
-      size="xs"
-      leftSection={<IconExternalLink size={14} />}
-    >
-      {etiqueta}
-    </Button>
-  ) : (
-    <Badge variant="default" radius="sm">
-      Sin {etiqueta}
-    </Badge>
+/**
+ * Archivos de SUNAT enlazados: solo los que existen. Si no hay ninguno se dice con discreción
+ * y, a quien puede, se ofrece agregarlos.
+ */
+function Archivos({
+  enlaces,
+  alAgregar,
+}: {
+  enlaces: ComprobanteDetalle["enlaces"];
+  alAgregar?: () => void;
+}) {
+  const archivos = [
+    ["Ver PDF", enlaces.pdf],
+    ["XML", enlaces.xml],
+    ["CDR", enlaces.cdr],
+  ].filter((a): a is [string, string] => Boolean(a[1]));
+  if (archivos.length === 0) {
+    return (
+      <Group gap={6} wrap="wrap">
+        <Text size="sm" c="dimmed">
+          Sin archivos enlazados
+        </Text>
+        {alAgregar && (
+          <Anchor component="button" type="button" size="sm" onClick={alAgregar}>
+            Agregar enlaces
+          </Anchor>
+        )}
+      </Group>
+    );
+  }
+  return (
+    <Group gap={6}>
+      {archivos.map(([etiqueta, url]) => (
+        <BotonArchivo key={etiqueta} etiqueta={etiqueta} url={url} />
+      ))}
+    </Group>
   );
+}
+
+function simplificar(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** El motivo dice lo mismo que el nombre del tipo de nota (p. ej. «ERROR EN LA DESCRIPCIÓN»). */
+export function motivoRepiteTipo(motivo: string | null, codigoTipo: string | null): boolean {
+  if (!motivo || !codigoTipo) {
+    return !motivo;
+  }
+  const tipo = simplificar(nombreTipoNota(codigoTipo));
+  const texto = simplificar(motivo);
+  return texto.length > 0 && tipo.includes(texto);
 }
 
 type Dialogo = "enlaces" | "datos" | "corregir" | "eliminar" | null;
@@ -212,12 +251,20 @@ export function PaginaComprobante() {
   }
   const c = consulta.data;
   const esFactura = c.codigo_sunat === "01";
-  const cuotas = c.cronograma_vigente?.cuotas ?? c.cuotas;
+  const reprograma = c.nota_credito?.codigo_tipo_nota === "13";
   const bloqueos = c.bloqueos ?? [];
   const tasa = Number(c.tasa_igv) / 100;
   const estado = c.estado_cobranza ? ESTADOS_COBRANZA[c.estado_cobranza] : null;
   const puedeEditar = tiene("comprobantes:borrador") || tiene("comprobantes:emitir");
   const puedeCorregir = tiene("comprobantes:emitir");
+  const puedeEliminar = tiene("comprobantes:anular") && bloqueos.length === 0;
+  const puedeNota = esFactura && tiene("comprobantes:borrador") && c.estado_cobranza !== "ANULADA";
+  const formaPago =
+    c.condicion_pago === "CREDITO"
+      ? "Al crédito"
+      : c.condicion_pago === "CONTADO"
+        ? "Al contado · vence en la emisión"
+        : null;
 
   const corregir = async (motivo: string) => {
     const borrador = await resultado(
@@ -247,66 +294,47 @@ export function PaginaComprobante() {
   return (
     <Pagina
       titulo={`${esFactura ? "Factura" : "Nota de crédito"} ${c.numero_comprobante}`}
-      descripcion={
-        <Group gap="xs" component="span">
-          {estado && (
-            <Badge color={estado.color} variant="light" radius="sm">
-              {estado.etiqueta}
-            </Badge>
-          )}
-          <span>
-            {c.cliente_razon_social} · emitida el {formatearFecha(c.fecha_emision)}
-          </span>
-        </Group>
+      miga={c.numero_comprobante}
+      volver="/comprobantes"
+      insignias={
+        esFactura
+          ? estado && (
+              <Badge color={estado.color} variant="light" radius="sm">
+                {estado.etiqueta}
+              </Badge>
+            )
+          : c.nota_credito && (
+              <Badge color="orange" variant="outline" radius="sm">
+                {nombreTipoNota(c.nota_credito.codigo_tipo_nota)}
+              </Badge>
+            )
       }
+      descripcion={`${c.cliente_razon_social} · emitida el ${formatearFecha(c.fecha_emision)}`}
       acciones={
         <>
-          {tiene("comprobantes:borrador") && (
+          {puedeNota && (
             <Button
               variant="default"
-              leftSection={<IconFilePlus size={18} />}
+              leftSection={<IconReceiptRefund size={18} />}
               component={Link}
-              to={esFactura ? "/borradores/nuevo" : "/borradores/nuevo?tipo=NOTA_CREDITO"}
+              to={`/borradores/nuevo?tipo=NOTA_CREDITO&factura=${c.id_comprobante}`}
             >
-              Nuevo
+              Nota de crédito
             </Button>
           )}
           {puedeEditar && (
-            <Button
-              variant="default"
-              leftSection={<IconPencil size={18} />}
-              onClick={() => setDialogo("datos")}
-            >
-              Editar
+            <Button leftSection={<IconPencil size={18} />} onClick={() => setDialogo("datos")}>
+              Editar datos internos
             </Button>
           )}
-          {tiene("comprobantes:anular") && (
-            <Button
-              variant="default"
-              color="red"
-              leftSection={<IconTrash size={18} />}
-              onClick={() => setDialogo("eliminar")}
-            >
-              Eliminar
-            </Button>
-          )}
-          {(puedeCorregir || (esFactura && tiene("comprobantes:borrador"))) && (
-            <Menu position="bottom-end" withinPortal>
+          {(puedeCorregir || puedeEliminar) && (
+            <Menu position="bottom-end" withinPortal width={230}>
               <Menu.Target>
                 <Button variant="default" rightSection={<IconChevronDown size={16} />}>
                   Más
                 </Button>
               </Menu.Target>
               <Menu.Dropdown>
-                {esFactura && tiene("comprobantes:borrador") && (
-                  <Menu.Item
-                    leftSection={<IconReceiptRefund size={16} />}
-                    component={Link}
-                    to={`/borradores/nuevo?tipo=NOTA_CREDITO&factura=${c.id_comprobante}`}
-                  >
-                    Nota de crédito
-                  </Menu.Item>
-                )}
                 {puedeCorregir && (
                   <Menu.Item
                     leftSection={<IconEdit size={16} />}
@@ -322,6 +350,18 @@ export function PaginaComprobante() {
                   >
                     Enlaces SUNAT
                   </Menu.Item>
+                )}
+                {puedeEliminar && (
+                  <>
+                    {puedeCorregir && <Menu.Divider />}
+                    <Menu.Item
+                      color="red"
+                      leftSection={<IconTrash size={16} />}
+                      onClick={() => setDialogo("eliminar")}
+                    >
+                      Eliminar registro
+                    </Menu.Item>
+                  </>
                 )}
               </Menu.Dropdown>
             </Menu>
@@ -371,37 +411,40 @@ export function PaginaComprobante() {
                 </Anchor>
               ) : null,
             },
-            { etiqueta: "Contrato u orden de servicio", valor: contrato },
-            {
-              etiqueta: "Forma de pago",
-              valor:
-                c.condicion_pago === "CREDITO"
-                  ? "Al crédito"
-                  : c.condicion_pago === "CONTADO"
-                    ? "Al contado"
-                    : null,
-            },
-            {
-              etiqueta: "Cobranza",
-              valor: estado ? (
-                <Anchor component={Link} to={`/cobranzas/facturas/${c.id_comprobante}`}>
-                  {estado.etiqueta}
-                </Anchor>
-              ) : null,
-            },
-            { etiqueta: "Tipo de operación", valor: c.tipo_operacion },
+            // Campos propios de la factura: en una nota de crédito solo se muestran si tienen dato.
+            ...(esFactura || contrato
+              ? [{ etiqueta: "Contrato u orden de servicio", valor: contrato }]
+              : []),
+            ...(esFactura || reprograma ? [{ etiqueta: "Forma de pago", valor: formaPago }] : []),
+            ...(esFactura
+              ? [
+                  {
+                    etiqueta: "Cobranza",
+                    valor: estado ? (
+                      <Anchor component={Link} to={`/cobranzas/facturas/${c.id_comprobante}`}>
+                        {estado.etiqueta}
+                      </Anchor>
+                    ) : null,
+                  },
+                  {
+                    etiqueta: "Tipo de operación",
+                    valor: describirTipoOperacion(c.tipo_operacion),
+                  },
+                ]
+              : []),
             { etiqueta: "Registrado en el sistema", valor: formatearFechaHora(c.emitido_en) },
-            { etiqueta: "Observación", valor: c.observacion },
             {
               etiqueta: "Archivos",
               valor: (
-                <Group gap={6}>
-                  <Enlace etiqueta="PDF" url={c.enlaces.pdf} />
-                  <Enlace etiqueta="XML" url={c.enlaces.xml} />
-                  <Enlace etiqueta="CDR" url={c.enlaces.cdr} />
-                </Group>
+                <Archivos
+                  enlaces={c.enlaces}
+                  alAgregar={puedeCorregir ? () => setDialogo("enlaces") : undefined}
+                />
               ),
             },
+            ...(c.observacion
+              ? [{ etiqueta: "Observación", valor: c.observacion, completo: true }]
+              : []),
           ]}
         />
       </Card>
@@ -414,11 +457,17 @@ export function PaginaComprobante() {
           <DatosDetalle
             columnas={3}
             datos={[
-              { etiqueta: "Tipo", valor: nombreTipoNota(c.nota_credito.codigo_tipo_nota) },
-              { etiqueta: "Motivo", valor: c.nota_credito.motivo },
+              // El motivo se omite si solo repite el tipo de nota que ya muestra la cabecera.
+              ...(motivoRepiteTipo(c.nota_credito.motivo, c.nota_credito.codigo_tipo_nota)
+                ? []
+                : [{ etiqueta: "Motivo", valor: c.nota_credito.motivo }]),
               {
                 etiqueta: "Afecta el saldo",
-                valor: c.nota_credito.afecta_saldo ? "Sí" : "No (solo reprograma cuotas)",
+                valor: c.nota_credito.afecta_saldo
+                  ? "Sí"
+                  : reprograma
+                    ? "No (solo reprograma las cuotas)"
+                    : "No (corrige datos sin importe)",
               },
             ]}
           />
@@ -448,7 +497,11 @@ export function PaginaComprobante() {
                 <Table.Th>Descripción</Table.Th>
                 <Table.Th>Unidad</Table.Th>
                 <Table.Th style={NUMERICA}>Cantidad</Table.Th>
-                <Table.Th style={NUMERICA}>Precio unitario</Table.Th>
+                <Table.Th style={NUMERICA}>
+                  <Tooltip label="Precio por unidad sin IGV (catálogo SUNAT)" withArrow>
+                    <span>Valor unitario</span>
+                  </Tooltip>
+                </Table.Th>
                 <Table.Th style={NUMERICA}>Subtotal</Table.Th>
                 <Table.Th style={NUMERICA}>IGV</Table.Th>
                 <Table.Th style={NUMERICA}>Total</Table.Th>
@@ -498,73 +551,7 @@ export function PaginaComprobante() {
         </Table.ScrollContainer>
       </Card>
 
-      {esFactura && (
-        <Group grow align="stretch">
-          <Card>
-            <Title order={4} fz="md" mb="sm">
-              Detracción
-            </Title>
-            {c.detraccion ? (
-              <DatosDetalle
-                columnas={2}
-                datos={[
-                  {
-                    etiqueta: "Estado",
-                    valor: (
-                      <Badge variant="light" radius="sm">
-                        {c.detraccion.estado}
-                      </Badge>
-                    ),
-                  },
-                  {
-                    etiqueta: "Monto",
-                    valor: c.detraccion.monto
-                      ? `${formatearMoneda(c.detraccion.monto, "PEN")} (${Number(c.detraccion.porcentaje)} %)`
-                      : null,
-                  },
-                  { etiqueta: "Código", valor: c.detraccion.codigo_bien_servicio },
-                  {
-                    etiqueta: "Constancia",
-                    valor: c.detraccion.numero_constancia
-                      ? `${c.detraccion.numero_constancia} · ${formatearFecha(c.detraccion.fecha)}`
-                      : null,
-                  },
-                ]}
-              />
-            ) : (
-              <Text size="sm" c="dimmed">
-                Sin detracción registrada.
-              </Text>
-            )}
-          </Card>
-          <Card>
-            <Title order={4} fz="md" mb="sm">
-              {c.cronograma_vigente
-                ? `Cuotas vigentes (${c.cronograma_vigente.origen_numero})`
-                : "Cuotas"}
-            </Title>
-            {cuotas.length === 0 ? (
-              <Text size="sm" c="dimmed">
-                {c.condicion_pago === "CONTADO"
-                  ? "Al contado: vence en la emisión."
-                  : "Sin cronograma registrado."}
-              </Text>
-            ) : (
-              <Table verticalSpacing={4} aria-label="Cuotas">
-                <Table.Tbody>
-                  {cuotas.map((q) => (
-                    <Table.Tr key={q.numero}>
-                      <Table.Td>Cuota {q.numero}</Table.Td>
-                      <Table.Td>{formatearFecha(q.vencimiento)}</Table.Td>
-                      <Table.Td style={NUMERICA}>{formatearMoneda(q.monto, c.moneda)}</Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            )}
-          </Card>
-        </Group>
-      )}
+      {esFactura && <BloquesFactura comprobante={c} />}
 
       {esFactura && (c.notas_credito ?? []).length > 0 && (
         <Card>
@@ -595,7 +582,7 @@ export function PaginaComprobante() {
       <Modal
         opened={dialogo === "datos"}
         onClose={() => setDialogo(null)}
-        title={`Editar ${c.numero_comprobante}`}
+        title={`Datos internos de ${c.numero_comprobante}`}
         size="lg"
       >
         {dialogo === "datos" && (
