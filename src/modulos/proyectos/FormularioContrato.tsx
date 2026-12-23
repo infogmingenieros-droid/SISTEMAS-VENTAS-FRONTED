@@ -1,14 +1,13 @@
 import {
   Alert,
-  Anchor,
   Button,
-  Card,
-  Checkbox,
   Group,
   NumberInput,
+  SegmentedControl,
   Select,
   SimpleGrid,
   Stack,
+  Switch,
   Text,
   Textarea,
   TextInput,
@@ -22,10 +21,14 @@ import { mensajeDeError } from "@/api/errores";
 import type { ContratoSalida, ProyectoDetalle } from "@/api/esquema";
 import { consultasReferencia } from "@/api/referencias";
 import { CampoFecha, CampoMonto, MONEDAS } from "@/diseno/campos";
+import { Etiqueta } from "@/diseno/Etiqueta";
 import { cambiosDe, erroresPorCampo, textoOpcional } from "@/diseno/formularios";
+import { InsigniaMoneda } from "@/diseno/Insignias";
+import { PieDialogo } from "@/diseno/PieDialogo";
+import { TarjetaResumen } from "@/diseno/TarjetaResumen";
 import { consultasProyectos, nombreContrato, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
 import { conIgv } from "@/utilidades/decimal";
-import { formatearFecha, formatearMoneda, hoyEnLima } from "@/utilidades/formato";
+import { formatearMoneda, hoyEnLima } from "@/utilidades/formato";
 import { montoParaApi, montoParaCampo, type ValorNumerico } from "@/utilidades/montos";
 
 type TipoContrato = keyof typeof TIPOS_CONTRATO;
@@ -99,78 +102,60 @@ const CODIGOS_POR_CAMPO = {
   MONEDA_DISTINTA: "moneda",
 };
 
+type ModoIgv = "INCLUYE" | "MAS";
+
 /**
- * Calcula el importe con IGV a partir del monto pactado «más IGV» (frecuente en los contratos
- * históricos), con la tasa vigente en la fecha del contrato y aritmética decimal exacta.
+ * Indica si el monto escrito ya incluye el IGV o si el contrato lo pactó «más IGV»: en ese caso
+ * muestra el total con la tasa vigente a la fecha del contrato (aritmética decimal exacta) y
+ * ese total es el que se guarda.
  */
-function CalculadoraIgv({
-  fecha,
+function SelectorIgv({
+  modo,
+  alCambiar,
+  porcentaje,
+  total,
   moneda,
-  conSigno,
-  alAplicar,
+  error,
 }: {
-  fecha: string;
+  modo: ModoIgv;
+  alCambiar: (modo: ModoIgv) => void;
+  porcentaje: string | undefined;
+  total: string | null;
   moneda: string;
-  conSigno: boolean;
-  alAplicar: (importe: string) => void;
+  error: boolean;
 }) {
-  const [abierta, setAbierta] = useState(false);
-  const [base, setBase] = useState<ValorNumerico>("");
-  const tasa = useQuery({ ...consultasReferencia.tasaIgv(fecha), enabled: abierta });
-  if (!abierta) {
-    return (
-      <Anchor component="button" type="button" size="sm" onClick={() => setAbierta(true)}>
-        ¿El contrato indica el monto «más IGV»? Calcular el importe con IGV
-      </Anchor>
-    );
-  }
-  const porcentaje = tasa.data?.porcentaje;
-  const baseApi = montoParaApi(base);
-  const total = porcentaje && baseApi ? conIgv(baseApi, porcentaje) : null;
   return (
-    <Card withBorder padding="sm" bg="var(--mantine-color-default-hover)">
-      <Group align="flex-end" gap="sm">
-        <CampoMonto
-          label="Monto sin IGV"
-          moneda={moneda}
-          allowNegative={conSigno}
-          value={base}
-          onChange={setBase}
-          w={200}
-          data-autofocus
-        />
-        <Stack gap={2} style={{ flex: 1, minWidth: 180 }}>
-          <Text size="xs" c="dimmed">
-            {tasa.isError
-              ? "No se pudo obtener la tasa del IGV."
-              : porcentaje
-                ? `Con IGV (${Number(porcentaje)} % vigente al ${formatearFecha(fecha)})`
-                : "Consultando la tasa del IGV…"}
-          </Text>
-          <Text fw={700} className="gm-numero">
-            {total ? formatearMoneda(total, moneda) : "—"}
-          </Text>
-        </Stack>
-        <Group gap="xs">
-          <Button variant="default" size="xs" onClick={() => setAbierta(false)}>
-            Cerrar
-          </Button>
-          <Button
-            size="xs"
-            disabled={total === null}
-            onClick={() => {
-              if (total) {
-                alAplicar(total);
-                setAbierta(false);
-                setBase("");
-              }
-            }}
-          >
-            Usar este importe
-          </Button>
-        </Group>
-      </Group>
-    </Card>
+    <Group gap="md" align="center" wrap="wrap">
+      <SegmentedControl
+        size="xs"
+        value={modo}
+        onChange={(valor) => alCambiar(valor as ModoIgv)}
+        aria-label="IGV del monto"
+        data={[
+          { value: "INCLUYE", label: "Incluye IGV" },
+          {
+            value: "MAS",
+            label: porcentaje ? `Más IGV (+${Number(porcentaje)} %)` : "Más IGV",
+          },
+        ]}
+      />
+      {modo === "MAS" && (
+        <Text size="sm" aria-live="polite">
+          {error ? (
+            <Text span c="red">
+              No se pudo obtener la tasa del IGV.
+            </Text>
+          ) : (
+            <>
+              Total con IGV:{" "}
+              <Text span fw={700} className="gm-numero">
+                {total ? formatearMoneda(total, moneda) : "—"}
+              </Text>
+            </>
+          )}
+        </Text>
+      )}
+    </Group>
   );
 }
 
@@ -220,6 +205,23 @@ export function FormularioContrato({
   });
   const valores = formulario.getValues();
   const esPrincipal = valores.tipo_contrato === "PRINCIPAL";
+  const [enConsorcio, setEnConsorcio] = useState(Boolean(contrato?.nombre_consorcio));
+  const [modoIgv, setModoIgv] = useState<ModoIgv>("INCLUYE");
+  const fechaTasa = valores.fecha_suscripcion || valores.fecha_inicio || hoyEnLima();
+  const tasa = useQuery({ ...consultasReferencia.tasaIgv(fechaTasa), enabled: modoIgv === "MAS" });
+  const campoMonto = esPrincipal ? "importe_total" : "variacion_importe";
+  const montoEscrito = montoParaApi(valores[campoMonto]);
+  const totalConIgv =
+    modoIgv === "MAS" && montoEscrito && tasa.data
+      ? conIgv(montoEscrito, tasa.data.porcentaje)
+      : null;
+  const cambiarConsorcio = (activo: boolean) => {
+    setEnConsorcio(activo);
+    if (!activo) {
+      formulario.setFieldValue("nombre_consorcio", "");
+      formulario.setFieldValue("porcentaje_participacion", "");
+    }
+  };
 
   const guardar = useMutation({
     mutationFn: (v: ValoresContrato) => {
@@ -303,6 +305,18 @@ export function FormularioContrato({
     <form
       onSubmit={formulario.onSubmit((v) => {
         setErrorGeneral(null);
+        if (esPrincipal && enConsorcio && v.nombre_consorcio.trim() === "") {
+          formulario.setFieldError("nombre_consorcio", "Indique el nombre del consorcio.");
+          return;
+        }
+        if (modoIgv === "MAS" && montoParaApi(v[campoMonto]) !== null) {
+          if (totalConIgv === null) {
+            formulario.setFieldError(campoMonto, "Espere la tasa del IGV para calcular el total.");
+            return;
+          }
+          guardar.mutate({ ...v, [campoMonto]: montoParaCampo(totalConIgv) });
+          return;
+        }
         guardar.mutate(v);
       })}
       noValidate
@@ -313,148 +327,177 @@ export function FormularioContrato({
             {errorGeneral}
           </Alert>
         )}
-        {principal && (
-          <Alert color="blue" variant="light">
-            {TIPOS_CONTRATO[valores.tipo_contrato]} de {nombreContrato(principal)}.
-            {principal.importe_vigente &&
-              ` Monto vigente: ${formatearMoneda(principal.importe_vigente, principal.moneda)}.`}{" "}
-            La moneda y el consorcio se heredan del principal.
-          </Alert>
+        {base !== undefined && (
+          <TarjetaResumen
+            columnas={principal ? 4 : 2}
+            datos={[
+              {
+                etiqueta: "Cliente",
+                valor:
+                  proyecto.clientes.find((c) => c.id_contratante === base.id_contratante)
+                    ?.nombre_empresa ?? `Cliente ${base.id_contratante}`,
+              },
+              ...(principal
+                ? [
+                    { etiqueta: "Contrato principal", valor: nombreContrato(principal) },
+                    {
+                      etiqueta: "Monto vigente",
+                      valor: (
+                        <span className="gm-numero">
+                          {formatearMoneda(principal.importe_vigente, principal.moneda)}
+                        </span>
+                      ),
+                    },
+                  ]
+                : []),
+              ...(esPrincipal && contrato
+                ? []
+                : [{ etiqueta: "Moneda", valor: <InsigniaMoneda moneda={valores.moneda} /> }]),
+            ]}
+          />
         )}
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+        {base === undefined && (
           <Select
             label="Cliente"
             withAsterisk
+            placeholder="Seleccione el cliente del proyecto"
             data={clientes}
-            disabled={base !== undefined}
-            key={formulario.key("id_contratante")}
             {...formulario.getInputProps("id_contratante")}
           />
-          {!esPrincipal ? (
-            <Select
-              label="Tipo"
-              data={[
-                { value: "ADENDA", label: TIPOS_CONTRATO.ADENDA },
-                { value: "MODIFICATORIA", label: TIPOS_CONTRATO.MODIFICATORIA },
-              ]}
-              allowDeselect={false}
-              disabled={contrato !== undefined}
-              key={formulario.key("tipo_contrato")}
-              {...formulario.getInputProps("tipo_contrato")}
-            />
-          ) : (
-            <TextInput label="Tipo" value={TIPOS_CONTRATO.PRINCIPAL} disabled readOnly />
-          )}
-        </SimpleGrid>
+        )}
+        {principal && (
+          <Select
+            label="Tipo"
+            data={[
+              { value: "ADENDA", label: TIPOS_CONTRATO.ADENDA },
+              { value: "MODIFICATORIA", label: TIPOS_CONTRATO.MODIFICATORIA },
+            ]}
+            allowDeselect={false}
+            {...formulario.getInputProps("tipo_contrato")}
+          />
+        )}
         <TextInput
           label="Número del contrato u orden de servicio"
-          description="Déjelo vacío si el contrato (por ejemplo, uno histórico) no tiene número."
-          key={formulario.key("numero_documento")}
+          placeholder="Vacío si no tiene número (contratos históricos)"
+          maxLength={150}
           {...formulario.getInputProps("numero_documento")}
         />
         <Textarea
           label="Objeto"
+          placeholder="Servicio contratado, como figura en el contrato"
           autosize
           minRows={2}
-          key={formulario.key("objeto")}
+          maxRows={6}
           {...formulario.getInputProps("objeto")}
         />
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
-          <CampoFecha
-            label="Suscripción"
-            key={formulario.key("fecha_suscripcion")}
-            {...formulario.getInputProps("fecha_suscripcion")}
-          />
-          <CampoFecha
-            label="Inicio"
-            key={formulario.key("fecha_inicio")}
-            {...formulario.getInputProps("fecha_inicio")}
-          />
-          <CampoFecha
-            label="Fin"
-            key={formulario.key("fecha_fin")}
-            {...formulario.getInputProps("fecha_fin")}
-          />
+          <CampoFecha label="Suscripción" {...formulario.getInputProps("fecha_suscripcion")} />
+          <CampoFecha label="Inicio" {...formulario.getInputProps("fecha_inicio")} />
+          <CampoFecha label="Fin" {...formulario.getInputProps("fecha_fin")} />
         </SimpleGrid>
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
-          <Select
-            label="Moneda"
-            data={MONEDAS}
-            allowDeselect={false}
-            disabled={!esPrincipal}
-            key={formulario.key("moneda")}
-            {...formulario.getInputProps("moneda")}
-          />
-          {esPrincipal ? (
-            <CampoMonto
-              label="Importe total (incluye IGV)"
-              moneda={valores.moneda}
-              allowNegative={false}
-              key={formulario.key("importe_total")}
-              {...formulario.getInputProps("importe_total")}
-            />
-          ) : (
-            <CampoMonto
-              label="Variación del monto (incluye IGV)"
-              description="Positiva si es un adicional, negativa si es una reducción; vacía si no cambia el monto."
-              moneda={valores.moneda}
-              key={formulario.key("variacion_importe")}
-              {...formulario.getInputProps("variacion_importe")}
-            />
-          )}
-        </SimpleGrid>
-        <CalculadoraIgv
-          fecha={valores.fecha_suscripcion || valores.fecha_inicio || hoyEnLima()}
-          moneda={valores.moneda}
-          conSigno={!esPrincipal}
-          alAplicar={(importe) =>
-            formulario.setFieldValue(
-              esPrincipal ? "importe_total" : "variacion_importe",
-              montoParaCampo(importe),
-            )
-          }
-        />
-        {esPrincipal && (
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput
-              label="Consorcio"
-              description="Solo si GM participa en consorcio."
-              key={formulario.key("nombre_consorcio")}
-              {...formulario.getInputProps("nombre_consorcio")}
-            />
-            <NumberInput
-              label="Participación de GM (%)"
-              decimalScale={2}
-              min={0}
-              max={100}
-              hideControls
-              key={formulario.key("porcentaje_participacion")}
-              {...formulario.getInputProps("porcentaje_participacion")}
-            />
+        <Stack gap="xs">
+          <SimpleGrid cols={{ base: 1, sm: esPrincipal ? 2 : 1 }}>
+            {esPrincipal && (
+              <Select
+                label="Moneda"
+                data={MONEDAS}
+                allowDeselect={false}
+                {...formulario.getInputProps("moneda")}
+              />
+            )}
+            {esPrincipal ? (
+              <CampoMonto
+                label={
+                  modoIgv === "MAS" ? "Importe total (sin IGV)" : "Importe total (incluye IGV)"
+                }
+                moneda={valores.moneda}
+                allowNegative={false}
+                {...formulario.getInputProps("importe_total")}
+              />
+            ) : (
+              <CampoMonto
+                label={
+                  modoIgv === "MAS"
+                    ? "Variación del monto (sin IGV)"
+                    : "Variación del monto (incluye IGV)"
+                }
+                description="Positiva si es un adicional, negativa si reduce el monto; vacía si no lo cambia."
+                inputWrapperOrder={["label", "input", "description", "error"]}
+                moneda={valores.moneda}
+                {...formulario.getInputProps("variacion_importe")}
+              />
+            )}
           </SimpleGrid>
+          <SelectorIgv
+            modo={modoIgv}
+            alCambiar={setModoIgv}
+            porcentaje={tasa.data?.porcentaje}
+            total={totalConIgv}
+            moneda={valores.moneda}
+            error={tasa.isError}
+          />
+        </Stack>
+        {esPrincipal && (
+          <Stack gap="sm">
+            <Switch
+              label="¿GM participa en consorcio?"
+              checked={enConsorcio}
+              onChange={(evento) => cambiarConsorcio(evento.currentTarget.checked)}
+            />
+            {enConsorcio && (
+              <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                <TextInput
+                  label="Consorcio"
+                  withAsterisk
+                  placeholder="Consorcio GM-Andes"
+                  maxLength={150}
+                  {...formulario.getInputProps("nombre_consorcio")}
+                />
+                <NumberInput
+                  label="Participación de GM (%)"
+                  withAsterisk
+                  placeholder="50"
+                  decimalScale={2}
+                  min={0}
+                  max={100}
+                  hideControls
+                  rightSection={
+                    <Text size="sm" c="dimmed">
+                      %
+                    </Text>
+                  }
+                  {...formulario.getInputProps("porcentaje_participacion")}
+                />
+              </SimpleGrid>
+            )}
+          </Stack>
         )}
         <Textarea
           label="Observación"
           autosize
           minRows={1}
-          key={formulario.key("observacion")}
+          maxRows={5}
           {...formulario.getInputProps("observacion")}
         />
         {contrato && (
-          <Checkbox
-            label="Contrato vigente (desmárquelo para darlo de baja sin borrarlo)"
-            key={formulario.key("activo")}
+          <Switch
+            label={
+              <Etiqueta
+                texto="Contrato vigente"
+                ayuda="Desactívelo para darlo de baja sin borrarlo: se conserva su historial."
+              />
+            }
             {...formulario.getInputProps("activo", { type: "checkbox" })}
           />
         )}
-        <Group justify="flex-end" mt="sm">
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
             {contrato ? "Guardar cambios" : "Registrar"}
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
   );

@@ -16,7 +16,8 @@ describe("documentos de identidad", () => {
 
   it("valida según el tipo de documento", () => {
     expect(errorDocumento("6", "20555841095")).toBeNull();
-    expect(errorDocumento("6", "123")).toMatch(/RUC no válido/);
+    expect(errorDocumento("6", "123")).toBe("El RUC debe tener 11 dígitos.");
+    expect(errorDocumento("6", "30555841095")).toMatch(/RUC no válido/);
     expect(errorDocumento("1", "4567890")).toBe("El DNI debe tener 8 dígitos.");
     expect(errorDocumento("1", "45678901")).toBeNull();
     expect(errorDocumento("7", " ab-1234 ")).toBeNull();

@@ -1,4 +1,15 @@
-import { Alert, Button, Checkbox, Group, Stack, Textarea, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Badge,
+  Button,
+  Group,
+  Stack,
+  Switch,
+  Text,
+  Textarea,
+  TextInput,
+} from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -6,14 +17,31 @@ import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
 import type { LineaServicioSalida, TipoEntregableSalida } from "@/api/esquema";
+import { Etiqueta } from "@/diseno/Etiqueta";
 import { cambiosDe, erroresPorCampo, textoOpcional } from "@/diseno/formularios";
+import { PieDialogo } from "@/diseno/PieDialogo";
 
 const codigo = z
   .string()
   .trim()
   .regex(/^[A-Za-z][A-Za-z0-9_]{1,29}$/, {
-    error: "De 2 a 30 caracteres: letras, números o «_», empezando por una letra.",
+    error: "De 2 a 30 caracteres: letras, números o guion bajo, empezando por una letra.",
   });
+
+/**
+ * Código interno a partir del nombre: sin tildes, en mayúsculas, con guion bajo entre palabras
+ * y hasta 30 caracteres («Línea base social» → «LINEA_BASE_SOCIAL»).
+ */
+export function codigoDesdeNombre(nombre: string): string {
+  return nombre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^[^A-Z]+/, "")
+    .slice(0, 30)
+    .replace(/_+$/, "");
+}
 
 function useGuardado(alGuardar: () => void) {
   const clienteConsultas = useQueryClient();
@@ -33,13 +61,91 @@ function Acciones({
   texto: string;
 }) {
   return (
-    <Group justify="flex-end" mt="sm">
+    <PieDialogo>
       <Button variant="default" onClick={alCancelar}>
         Cancelar
       </Button>
       <Button type="submit" loading={cargando}>
         {texto}
       </Button>
+    </PieDialogo>
+  );
+}
+
+interface ValoresConCodigo {
+  codigo: string;
+  nombre: string;
+}
+
+/**
+ * Código generado desde el nombre, visible como insignia, con la opción discreta de ajustarlo
+ * antes de guardar (después ya no se puede cambiar).
+ */
+function useCodigoAutomatico<V extends ValoresConCodigo>(formulario: {
+  getValues: () => V;
+  setFieldValue: (campo: "codigo", valor: string) => void;
+}) {
+  const [manual, setManual] = useState(false);
+  return {
+    manual,
+    ajustar: () => setManual(true),
+    alCambiarNombre: (nombre: string) => {
+      if (!manual) {
+        formulario.setFieldValue("codigo", codigoDesdeNombre(nombre));
+      }
+    },
+  };
+}
+
+function CampoCodigo({
+  manual,
+  ajustar,
+  codigoActual,
+  error,
+  entradas,
+}: {
+  manual: boolean;
+  ajustar: () => void;
+  codigoActual: string;
+  error: unknown;
+  entradas: object;
+}) {
+  if (manual || error) {
+    return (
+      <TextInput
+        label={
+          <Etiqueta
+            texto="Código"
+            ayuda="Identificador corto en mayúsculas. No se puede cambiar después de guardar."
+          />
+        }
+        aria-label="Código"
+        withAsterisk
+        maxLength={30}
+        styles={{
+          input: { textTransform: "uppercase", fontFamily: "var(--mantine-font-family-monospace)" },
+        }}
+        {...entradas}
+      />
+    );
+  }
+  return (
+    <Group gap="xs" mt={-6}>
+      <Text size="xs" c="dimmed">
+        Código:
+      </Text>
+      {codigoActual ? (
+        <Badge variant="light" color="gray" radius="sm" ff="monospace">
+          {codigoActual}
+        </Badge>
+      ) : (
+        <Text size="xs" c="dimmed" fs="italic">
+          se genera a partir del nombre
+        </Text>
+      )}
+      <Anchor component="button" type="button" size="xs" onClick={ajustar}>
+        Ajustar código
+      </Anchor>
     </Group>
   );
 }
@@ -63,7 +169,7 @@ export function FormularioLinea({
     activo: linea?.activo ?? true,
   };
   const formulario = useForm({
-    mode: "uncontrolled",
+    mode: "controlled",
     initialValues: iniciales,
     validate: schemaResolver(
       z.object({
@@ -79,6 +185,7 @@ export function FormularioLinea({
       { sync: true },
     ),
   });
+  const automatico = useCodigoAutomatico(formulario);
   const guardar = useMutation({
     mutationFn: (v: typeof iniciales) =>
       linea
@@ -116,35 +223,51 @@ export function FormularioLinea({
       }
     },
   });
+  const entradaNombre = formulario.getInputProps("nombre");
   return (
     <form onSubmit={formulario.onSubmit((v) => guardar.mutate(v))} noValidate>
       <Stack gap="md">
-        {errorGeneral && <Alert color="red">{errorGeneral}</Alert>}
-        <TextInput
-          label="Código"
-          description="Corto y en mayúsculas, por ejemplo AMBIENTAL. No se puede cambiar después."
-          disabled={linea !== undefined}
-          withAsterisk={!linea}
-          key={formulario.key("codigo")}
-          {...formulario.getInputProps("codigo")}
-        />
+        {errorGeneral && (
+          <Alert color="red" role="alert">
+            {errorGeneral}
+          </Alert>
+        )}
         <TextInput
           label="Nombre"
           withAsterisk
-          key={formulario.key("nombre")}
-          {...formulario.getInputProps("nombre")}
+          placeholder="Gestión ambiental"
+          data-autofocus
+          {...entradaNombre}
+          onChange={(evento) => {
+            entradaNombre.onChange(evento);
+            automatico.alCambiarNombre(evento.currentTarget.value);
+          }}
         />
+        {!linea && (
+          <CampoCodigo
+            manual={automatico.manual}
+            ajustar={automatico.ajustar}
+            codigoActual={formulario.getValues().codigo}
+            error={formulario.errors.codigo}
+            entradas={formulario.getInputProps("codigo")}
+          />
+        )}
         <Textarea
           label="Descripción"
+          placeholder="Especialidad, alcance o normativa que acredita"
           autosize
           minRows={2}
-          key={formulario.key("descripcion")}
+          maxLength={255}
           {...formulario.getInputProps("descripcion")}
         />
         {linea && (
-          <Checkbox
-            label="Línea activa (las inactivas no se ofrecen en proyectos ni comprobantes nuevos)"
-            key={formulario.key("activo")}
+          <Switch
+            label={
+              <Etiqueta
+                texto="Línea activa"
+                ayuda="Las líneas inactivas no se ofrecen en proyectos ni comprobantes nuevos."
+              />
+            }
             {...formulario.getInputProps("activo", { type: "checkbox" })}
           />
         )}
@@ -178,7 +301,7 @@ export function FormularioEntregable({
     activo: entregable?.activo ?? true,
   };
   const formulario = useForm({
-    mode: "uncontrolled",
+    mode: "controlled",
     initialValues: iniciales,
     validate: schemaResolver(
       z.object({
@@ -193,6 +316,7 @@ export function FormularioEntregable({
       { sync: true },
     ),
   });
+  const automatico = useCodigoAutomatico(formulario);
   const guardar = useMutation({
     mutationFn: (v: typeof iniciales) =>
       entregable
@@ -223,28 +347,43 @@ export function FormularioEntregable({
       }
     },
   });
+  const entradaNombre = formulario.getInputProps("nombre");
   return (
     <form onSubmit={formulario.onSubmit((v) => guardar.mutate(v))} noValidate>
       <Stack gap="md">
-        {errorGeneral && <Alert color="red">{errorGeneral}</Alert>}
-        <TextInput
-          label="Código"
-          description="Por ejemplo, LINEA_BASE. No se puede cambiar después."
-          disabled={entregable !== undefined}
-          withAsterisk={!entregable}
-          key={formulario.key("codigo")}
-          {...formulario.getInputProps("codigo")}
-        />
+        {errorGeneral && (
+          <Alert color="red" role="alert">
+            {errorGeneral}
+          </Alert>
+        )}
         <TextInput
           label="Nombre"
           withAsterisk
-          key={formulario.key("nombre")}
-          {...formulario.getInputProps("nombre")}
+          placeholder="Línea base social"
+          data-autofocus
+          {...entradaNombre}
+          onChange={(evento) => {
+            entradaNombre.onChange(evento);
+            automatico.alCambiarNombre(evento.currentTarget.value);
+          }}
         />
+        {!entregable && (
+          <CampoCodigo
+            manual={automatico.manual}
+            ajustar={automatico.ajustar}
+            codigoActual={formulario.getValues().codigo}
+            error={formulario.errors.codigo}
+            entradas={formulario.getInputProps("codigo")}
+          />
+        )}
         {entregable && (
-          <Checkbox
-            label="Entregable activo"
-            key={formulario.key("activo")}
+          <Switch
+            label={
+              <Etiqueta
+                texto="Entregable activo"
+                ayuda="Los entregables inactivos no se ofrecen en comprobantes nuevos."
+              />
+            }
             {...formulario.getInputProps("activo", { type: "checkbox" })}
           />
         )}

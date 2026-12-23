@@ -5,16 +5,16 @@ import {
   Button,
   Card,
   Group,
-  Menu,
   Modal,
   Skeleton,
   Stack,
   Table,
   Text,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconDots, IconEdit, IconPlus, IconStar, IconToggleLeft } from "@tabler/icons-react";
+import { IconEdit, IconEye, IconEyeOff, IconPlus, IconStar } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -34,6 +34,11 @@ import { NoEncontrada } from "@/modulos/sistema/NoEncontrada";
 import { usePermisos } from "@/sesion/permisos";
 import { nombreTipoDocumento } from "@/utilidades/documentos";
 import { formatearEntero } from "@/utilidades/formato";
+
+/** «1 proyecto», «3 proyectos»: cantidad con el sustantivo en singular o plural. */
+export function cantidadDe(cantidad: number, singular: string, plural: string): string {
+  return `${formatearEntero(cantidad)} ${cantidad === 1 ? singular : plural}`;
+}
 
 export function PaginaCliente() {
   const id = Number(useParams().idCliente);
@@ -93,8 +98,8 @@ export function PaginaCliente() {
     const confirmado = await confirmar({
       titulo: activar ? "Activar cliente" : "Desactivar cliente",
       mensaje: activar
-        ? "El cliente volverá a estar disponible para proyectos y comprobantes nuevos."
-        : "El cliente no podrá usarse en proyectos ni comprobantes nuevos. Su historial se conserva.",
+        ? "Volverá a estar disponible para proyectos y comprobantes nuevos."
+        : "No podrá usarse en proyectos ni comprobantes nuevos. Su historial se conserva.",
       etiquetaConfirmar: activar ? "Activar" : "Desactivar",
       peligrosa: !activar,
     });
@@ -106,6 +111,8 @@ export function PaginaCliente() {
   return (
     <Pagina
       titulo={cliente.nombre_empresa}
+      volver="/clientes"
+      insignias={<InsigniaActivo activo={cliente.activo} />}
       descripcion={`${nombreTipoDocumento(cliente.tipo_documento)} ${cliente.nro_documento}`}
       acciones={
         puedeEditar && (
@@ -126,18 +133,17 @@ export function PaginaCliente() {
     >
       <Card>
         <DatosDetalle
-          columnas={4}
+          columnas={3}
           datos={[
             {
-              etiqueta: "Documento",
-              valor: `${nombreTipoDocumento(cliente.tipo_documento)} ${cliente.nro_documento}`,
+              etiqueta: nombreTipoDocumento(cliente.tipo_documento),
+              valor: <span className="gm-numero">{cliente.nro_documento}</span>,
             },
-            { etiqueta: "Estado", valor: <InsigniaActivo activo={cliente.activo} /> },
             {
               etiqueta: "Proyectos",
               valor: (
                 <Anchor component={Link} to={`/proyectos?cliente=${cliente.id_contratante}`}>
-                  {formatearEntero(cliente.total_proyectos)} proyectos
+                  {cantidadDe(cliente.total_proyectos, "proyecto", "proyectos")}
                 </Anchor>
               ),
             },
@@ -145,7 +151,7 @@ export function PaginaCliente() {
               etiqueta: "Comprobantes",
               valor: (
                 <Anchor component={Link} to={`/comprobantes?cliente=${cliente.id_contratante}`}>
-                  {formatearEntero(cliente.total_comprobantes)} comprobantes
+                  {cantidadDe(cliente.total_comprobantes, "comprobante", "comprobantes")}
                 </Anchor>
               ),
             },
@@ -189,7 +195,12 @@ export function PaginaCliente() {
                         <Text size="sm">{direccion.direccion}</Text>
                         <Group gap={6}>
                           {direccion.es_principal && (
-                            <Badge size="sm" variant="light" color="verde">
+                            <Badge
+                              size="sm"
+                              variant="light"
+                              color="verde"
+                              leftSection={<IconStar size={10} />}
+                            >
                               Principal
                             </Badge>
                           )}
@@ -204,20 +215,22 @@ export function PaginaCliente() {
                       </Stack>
                     </Table.Td>
                     {puedeEditar && (
-                      <Table.Td w={56}>
-                        <Menu position="bottom-end" withinPortal>
-                          <Menu.Target>
+                      <Table.Td w={132}>
+                        <Group gap={4} justify="flex-end" wrap="nowrap">
+                          <Tooltip label="Editar texto">
                             <ActionIcon
                               variant="subtle"
-                              aria-label={`Acciones de ${direccion.direccion}`}
+                              aria-label={`Editar ${direccion.direccion}`}
+                              onClick={() => setDireccionEnEdicion(direccion)}
                             >
-                              <IconDots size={18} />
+                              <IconEdit size={16} />
                             </ActionIcon>
-                          </Menu.Target>
-                          <Menu.Dropdown>
-                            {!direccion.es_principal && direccion.activa && (
-                              <Menu.Item
-                                leftSection={<IconStar size={16} />}
+                          </Tooltip>
+                          {!direccion.es_principal && direccion.activa && (
+                            <Tooltip label="Marcar como principal">
+                              <ActionIcon
+                                variant="subtle"
+                                aria-label={`Marcar como principal ${direccion.direccion}`}
                                 onClick={() =>
                                   actualizarDireccion.mutate({
                                     idDireccion: direccion.id_direccion,
@@ -225,18 +238,16 @@ export function PaginaCliente() {
                                   })
                                 }
                               >
-                                Usar como principal
-                              </Menu.Item>
-                            )}
-                            <Menu.Item
-                              leftSection={<IconEdit size={16} />}
-                              onClick={() => setDireccionEnEdicion(direccion)}
-                            >
-                              Corregir texto
-                            </Menu.Item>
-                            {!direccion.es_principal && (
-                              <Menu.Item
-                                leftSection={<IconToggleLeft size={16} />}
+                                <IconStar size={16} />
+                              </ActionIcon>
+                            </Tooltip>
+                          )}
+                          {!direccion.es_principal && (
+                            <Tooltip label={direccion.activa ? "Desactivar" : "Activar"}>
+                              <ActionIcon
+                                variant="subtle"
+                                color={direccion.activa ? "red" : "verde"}
+                                aria-label={`${direccion.activa ? "Desactivar" : "Activar"} ${direccion.direccion}`}
                                 onClick={() =>
                                   actualizarDireccion.mutate({
                                     idDireccion: direccion.id_direccion,
@@ -244,11 +255,15 @@ export function PaginaCliente() {
                                   })
                                 }
                               >
-                                {direccion.activa ? "Desactivar" : "Activar"}
-                              </Menu.Item>
-                            )}
-                          </Menu.Dropdown>
-                        </Menu>
+                                {direccion.activa ? (
+                                  <IconEyeOff size={16} />
+                                ) : (
+                                  <IconEye size={16} />
+                                )}
+                              </ActionIcon>
+                            </Tooltip>
+                          )}
+                        </Group>
                       </Table.Td>
                     )}
                   </Table.Tr>
@@ -279,6 +294,7 @@ export function PaginaCliente() {
           <FormularioDireccion
             idCliente={cliente.id_contratante}
             direccion={direccionEnEdicion === "nueva" ? undefined : direccionEnEdicion}
+            esPrimera={!cliente.direcciones.some((d) => d.activa)}
             alCancelar={() => setDireccionEnEdicion(null)}
             alGuardar={() => {
               setDireccionEnEdicion(null);

@@ -55,7 +55,7 @@ export const MENU: readonly SeccionMenu[] = [
     ],
   },
   {
-    titulo: "Maestros",
+    titulo: "Organización",
     items: [
       {
         etiqueta: "Clientes",

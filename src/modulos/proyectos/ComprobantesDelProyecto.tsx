@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Anchor,
+  Badge,
   Group,
   Modal,
   Select,
@@ -10,7 +11,7 @@ import {
   Tooltip,
   VisuallyHidden,
 } from "@mantine/core";
-import { IconArrowsExchange } from "@tabler/icons-react";
+import { IconEdit } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -79,12 +80,16 @@ export function ComprobantesDelProyecto({
   );
   const contratos = aplanarContratos(proyecto.contratos);
   const nombres = new Map(contratos.map((c) => [c.id_contrato, nombreContrato(c)]));
+  const filtrado = contratos.find((c) => c.id_contrato === filtro.idContrato);
+  const adendaSinFacturas =
+    filtrado !== undefined && filtrado.tipo_contrato !== "PRINCIPAL" && filtrado.facturas === 0;
 
   const columnas: ColumnaTabla<ComprobanteResumen>[] = [
     {
       clave: "numero",
       titulo: "Número",
       ancho: 140,
+      orden: (c) => c.correlativo,
       celda: (c) => (
         <Anchor
           component={Link}
@@ -96,7 +101,33 @@ export function ComprobantesDelProyecto({
         </Anchor>
       ),
     },
-    { clave: "fecha", titulo: "Fecha", ancho: 100, celda: (c) => formatearFecha(c.fecha_emision) },
+    {
+      clave: "tipo",
+      titulo: "Tipo",
+      ancho: 90,
+      celda: (c) =>
+        c.codigo_sunat === "07" ? (
+          <Tooltip label="Nota de crédito">
+            <Badge variant="outline" color="orange" radius="sm">
+              NC
+            </Badge>
+          </Tooltip>
+        ) : (
+          <Tooltip label="Factura">
+            <Badge variant="outline" color="gray" radius="sm">
+              FAC
+            </Badge>
+          </Tooltip>
+        ),
+    },
+    {
+      clave: "fecha",
+      titulo: "Fecha",
+      ancho: 110,
+      numerica: true,
+      orden: (c) => c.fecha_emision,
+      celda: (c) => formatearFecha(c.fecha_emision),
+    },
     {
       clave: "contrato",
       titulo: "Contrato",
@@ -120,10 +151,23 @@ export function ComprobantesDelProyecto({
       clave: "total",
       titulo: "Total",
       numerica: true,
-      ancho: 130,
+      ancho: 140,
+      orden: (c) => (c.total === null ? null : Number(c.total)),
       celda: (c) => formatearMoneda(c.total, c.moneda),
     },
-    { clave: "estado", titulo: "Estado", ancho: 150, celda: (c) => <EstadoComprobante c={c} /> },
+    {
+      clave: "estado",
+      titulo: "Cobranza",
+      ancho: 150,
+      celda: (c) =>
+        c.codigo_sunat === "07" ? (
+          <Text size="sm" c="dimmed">
+            —
+          </Text>
+        ) : (
+          <EstadoComprobante c={c} />
+        ),
+    },
     ...(puedeReasignar
       ? [
           {
@@ -131,13 +175,13 @@ export function ComprobantesDelProyecto({
             titulo: <VisuallyHidden>Acciones</VisuallyHidden>,
             ancho: 56,
             celda: (c: ComprobanteResumen) => (
-              <Tooltip label="Reasignar proyecto o contrato">
+              <Tooltip label="Datos internos / Reasignar">
                 <ActionIcon
                   variant="subtle"
-                  aria-label={`Reasignar ${c.numero_comprobante}`}
+                  aria-label={`Datos internos de ${c.numero_comprobante}`}
                   onClick={() => setReasignando(c)}
                 >
-                  <IconArrowsExchange size={16} />
+                  <IconEdit size={16} />
                 </ActionIcon>
               </Tooltip>
             ),
@@ -157,17 +201,22 @@ export function ComprobantesDelProyecto({
             Facturas y notas de crédito registradas; cada factura indica el contrato que respalda.
           </Text>
         </div>
-        <Select
-          aria-label="Contrato"
-          placeholder="Todos los contratos"
-          clearable
-          data={contratos.map((c) => ({ value: String(c.id_contrato), label: nombreContrato(c) }))}
-          value={filtro.idContrato === null ? null : String(filtro.idContrato)}
-          onChange={(valor) =>
-            alCambiarFiltro({ idContrato: valor ? Number(valor) : null, desplazamiento: 0 })
-          }
-          w={{ base: "100%", sm: 340 }}
-        />
+        {contratos.length > 0 && (
+          <Select
+            aria-label="Contrato"
+            placeholder="Todos los contratos"
+            clearable
+            data={contratos.map((c) => ({
+              value: String(c.id_contrato),
+              label: nombreContrato(c),
+            }))}
+            value={filtro.idContrato === null ? null : String(filtro.idContrato)}
+            onChange={(valor) =>
+              alCambiarFiltro({ idContrato: valor ? Number(valor) : null, desplazamiento: 0 })
+            }
+            w={{ base: "100%", sm: 340 }}
+          />
+        )}
       </Group>
       {filtro.idContrato !== null && (
         <Text size="xs" c="dimmed">
@@ -187,7 +236,9 @@ export function ComprobantesDelProyecto({
         vacio={
           filtro.idContrato === null
             ? "El proyecto aún no tiene comprobantes registrados."
-            : "No hay facturas vinculadas a este contrato."
+            : adendaSinFacturas
+              ? "Esta adenda no tiene facturas propias: sus facturas se agrupan en el contrato principal."
+              : "No hay facturas vinculadas a este contrato."
         }
         paginacion={
           consulta.data && {

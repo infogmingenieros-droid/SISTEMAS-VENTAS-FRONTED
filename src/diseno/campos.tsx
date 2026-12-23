@@ -82,7 +82,7 @@ export function SelectorUbigeos({
     <MultiSelect
       searchable
       clearable
-      placeholder="Escriba al menos 3 letras del distrito, provincia o departamento"
+      placeholder="Escriba al menos 3 letras"
       nothingFoundMessage={texto.length < 3 ? "Escriba al menos 3 letras" : "Sin coincidencias"}
       data={[...opciones].map(([value, label]) => ({ value, label }))}
       searchValue={busqueda}

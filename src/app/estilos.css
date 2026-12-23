@@ -60,3 +60,46 @@ table,
   letter-spacing: -0.01em;
   text-wrap: balance;
 }
+
+/*
+ * Vidrio («glass») solo en capas flotantes: menús, desplegables y ventanas emergentes. El fondo
+ * conserva ≥ 78 % de opacidad para que el texto mantenga el contraste AA.
+ */
+.mantine-Popover-dropdown,
+.mantine-Menu-dropdown,
+.mantine-Combobox-dropdown {
+  background-color: var(--gm-vidrio);
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+}
+
+/*
+ * Tablas con formato APA: sin líneas verticales, encabezado en negrita sobre una superficie
+ * suave con regla inferior, cifras alineadas a la derecha.
+ */
+.gm-tabla thead th {
+  background-color: var(--gm-superficie-suave);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.gm-tabla tbody td {
+  vertical-align: middle;
+}
+
+/* Teclas de un atajo (Ctrl K). */
+.gm-tecla {
+  padding: 1px 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 4px;
+  background-color: var(--mantine-color-body);
+  color: var(--mantine-color-dimmed);
+  font-family: var(--mantine-font-family);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+}

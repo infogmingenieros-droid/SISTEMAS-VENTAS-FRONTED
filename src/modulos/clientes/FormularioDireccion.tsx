@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Group, Stack, Textarea } from "@mantine/core";
+import { Alert, Button, Checkbox, Stack, Text, Textarea } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
 import type { DireccionResumen } from "@/api/esquema";
 import { erroresPorCampo } from "@/diseno/formularios";
+import { PieDialogo } from "@/diseno/PieDialogo";
 import { consultasClientes } from "@/modulos/clientes/consultas";
 
 const esquema = z.object({
@@ -18,15 +19,21 @@ const esquema = z.object({
   es_principal: z.boolean(),
 });
 
-/** Alta o corrección del texto de una dirección del cliente. */
+/**
+ * Alta o corrección del texto de una dirección del cliente. La primera dirección activa queda
+ * como principal sin preguntar.
+ */
 export function FormularioDireccion({
   idCliente,
   direccion,
+  esPrimera = false,
   alGuardar,
   alCancelar,
 }: {
   idCliente: number;
   direccion?: DireccionResumen;
+  /** El cliente aún no tiene direcciones activas: la nueva será la principal. */
+  esPrimera?: boolean;
   alGuardar: () => void;
   alCancelar: () => void;
 }) {
@@ -34,7 +41,7 @@ export function FormularioDireccion({
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const formulario = useForm({
     mode: "uncontrolled",
-    initialValues: { direccion: direccion?.direccion ?? "", es_principal: false },
+    initialValues: { direccion: direccion?.direccion ?? "", es_principal: esPrimera },
     validate: schemaResolver(esquema, { sync: true }),
   });
 
@@ -80,24 +87,32 @@ export function FormularioDireccion({
           withAsterisk
           autosize
           minRows={2}
+          maxLength={300}
+          placeholder="Av. Javier Prado Este 123, San Isidro, Lima"
+          data-autofocus
           key={formulario.key("direccion")}
           {...formulario.getInputProps("direccion")}
         />
-        {!direccion && (
+        {!direccion && esPrimera && (
+          <Text size="sm" c="dimmed">
+            Es la primera dirección del cliente: quedará como principal.
+          </Text>
+        )}
+        {!direccion && !esPrimera && (
           <Checkbox
             label="Usar como dirección principal (la que se copia en los comprobantes)"
             key={formulario.key("es_principal")}
             {...formulario.getInputProps("es_principal", { type: "checkbox" })}
           />
         )}
-        <Group justify="flex-end">
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
             {direccion ? "Guardar" : "Agregar dirección"}
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
   );

@@ -1,0 +1,57 @@
+/* Tarjeta de una línea de servicio: franja superior sutil con el color de la especialidad. */
+.tarjeta {
+  display: flex;
+  flex-direction: column;
+  border-top: 3px solid var(--franja);
+}
+
+.inactiva {
+  opacity: 0.72;
+}
+
+/* Entregable editable: se ve como etiqueta y responde como botón. */
+.entregable {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background-color: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  line-height: 1.6;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.entregable[data-inactivo] {
+  border-style: dashed;
+  color: var(--mantine-color-dimmed);
+}
+
+button.entregable:hover {
+  border-color: var(--mantine-primary-color-filled);
+  background-color: var(--mantine-primary-color-light);
+}
+
+button.entregable:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 1px;
+}
+
+.lapiz {
+  flex-shrink: 0;
+  color: var(--mantine-color-dimmed);
+  opacity: 0.6;
+  transition: opacity 120ms ease;
+}
+
+button.entregable:hover .lapiz,
+button.entregable:focus-visible .lapiz {
+  color: var(--mantine-primary-color-filled);
+  opacity: 1;
+}

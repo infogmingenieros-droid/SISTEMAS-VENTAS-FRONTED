@@ -15,7 +15,7 @@ import {
   IconAlertTriangle,
   IconEdit,
   IconExternalLink,
-  IconFilePlus,
+  IconLink,
   IconPlus,
   IconReceipt,
 } from "@tabler/icons-react";
@@ -23,7 +23,12 @@ import type { ContratoSalida, DocumentoContratoSalida } from "@/api/esquema";
 import { DatosDetalle } from "@/diseno/DatosDetalle";
 import { InsigniaActivo } from "@/diseno/Insignias";
 import { TextoRecortado } from "@/diseno/TextoRecortado";
-import { nombreTipoDocumentoContrato, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
+import {
+  nombreTipoDocumentoContrato,
+  TIPOS_CONTRATO,
+  textoPlazo,
+  tituloContrato,
+} from "@/modulos/proyectos/consultas";
 import { comparar } from "@/utilidades/decimal";
 import { formatearFecha, formatearMoneda } from "@/utilidades/formato";
 
@@ -44,14 +49,21 @@ function Documentos({
   if (contrato.documentos.length === 0) {
     return (
       <Text size="sm" c="dimmed">
-        Sin documentos de respaldo.
+        Sin documentos de respaldo. Adjunte el enlace al contrato firmado o a su constancia.
       </Text>
     );
   }
   return (
     <Stack gap={6}>
       {contrato.documentos.map((documento) => (
-        <Group key={documento.id_documento} gap="xs" wrap="nowrap" justify="space-between">
+        <Group
+          key={documento.id_documento}
+          gap="xs"
+          wrap="nowrap"
+          justify="space-between"
+          py={4}
+          style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}
+        >
           <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
             <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>
               {nombreTipoDocumentoContrato(documento.tipo_documento)}
@@ -72,29 +84,32 @@ function Documentos({
               <InsigniaActivo activo={false} size="xs" textos={["Vigente", "De baja"]} />
             )}
           </Group>
-          <Group gap={4} wrap="nowrap">
+          <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
             {documento.hipervinculo && (
-              <Tooltip label="Abrir documento">
-                <ActionIcon
-                  component="a"
-                  href={documento.hipervinculo}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  variant="subtle"
-                  aria-label={`Abrir ${nombreTipoDocumentoContrato(documento.tipo_documento)}`}
-                >
-                  <IconExternalLink size={16} />
-                </ActionIcon>
-              </Tooltip>
+              <Button
+                component="a"
+                href={documento.hipervinculo}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="subtle"
+                size="compact-sm"
+                leftSection={<IconExternalLink size={14} />}
+                aria-label={`Abrir ${nombreTipoDocumentoContrato(documento.tipo_documento)}`}
+              >
+                Abrir PDF
+              </Button>
             )}
             {acciones && (
-              <ActionIcon
+              <Button
                 variant="subtle"
+                color="gray"
+                size="compact-sm"
+                leftSection={<IconEdit size={14} />}
                 aria-label="Editar documento"
                 onClick={() => acciones.editarDocumento(contrato, documento)}
               >
-                <IconEdit size={16} />
-              </ActionIcon>
+                Editar
+              </Button>
             )}
           </Group>
         </Group>
@@ -233,15 +248,23 @@ export function TarjetaContrato({
   const modificaciones = contrato.modificaciones ?? [];
   return (
     <Card>
-      <Group justify="space-between" align="flex-start" gap="sm">
-        <div>
+      <Group justify="space-between" align="flex-start" gap="sm" wrap="nowrap">
+        <div style={{ minWidth: 0, flex: 1 }}>
           <Group gap="xs">
-            <Text fw={600} ff="heading">
-              {contrato.numero_documento ?? "Sin número"}
+            <Text fw={600} ff="heading" style={{ overflowWrap: "anywhere" }}>
+              {tituloContrato(contrato)}
             </Text>
-            <Badge variant="light" radius="sm">
-              {TIPOS_CONTRATO[contrato.tipo_contrato]}
-            </Badge>
+            {contrato.numero_documento ? (
+              <Badge variant="light" radius="sm">
+                {TIPOS_CONTRATO[contrato.tipo_contrato]}
+              </Badge>
+            ) : (
+              <Tooltip label="Sin número de contrato u orden de servicio">
+                <Badge variant="outline" color="gray" radius="sm">
+                  S/N
+                </Badge>
+              </Tooltip>
+            )}
             {!contrato.activo && <InsigniaActivo activo={false} textos={["Vigente", "De baja"]} />}
           </Group>
           <Text size="sm" c="dimmed">
@@ -249,7 +272,7 @@ export function TarjetaContrato({
           </Text>
         </div>
         {acciones && (
-          <Group gap="xs">
+          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
             <Button
               size="xs"
               variant="default"
@@ -261,10 +284,10 @@ export function TarjetaContrato({
             <Button
               size="xs"
               variant="default"
-              leftSection={<IconFilePlus size={14} />}
+              leftSection={<IconLink size={14} />}
               onClick={() => acciones.agregarDocumento(contrato)}
             >
-              Documento
+              Adjuntar enlace
             </Button>
             <Button
               size="xs"
@@ -289,7 +312,11 @@ export function TarjetaContrato({
         datos={[
           {
             etiqueta: "Importe total (incluye IGV)",
-            valor: formatearMoneda(contrato.importe_total, contrato.moneda),
+            valor: (
+              <span className="gm-numero">
+                {formatearMoneda(contrato.importe_total, contrato.moneda)}
+              </span>
+            ),
           },
           {
             etiqueta: "Monto vigente (incluye IGV)",
@@ -302,10 +329,7 @@ export function TarjetaContrato({
           { etiqueta: "Suscripción", valor: formatearFecha(contrato.fecha_suscripcion) },
           {
             etiqueta: "Plazo",
-            valor:
-              contrato.fecha_inicio || contrato.fecha_fin
-                ? `${formatearFecha(contrato.fecha_inicio)} al ${formatearFecha(contrato.fecha_fin)}`
-                : null,
+            valor: textoPlazo(contrato.fecha_inicio, contrato.fecha_fin),
           },
           ...(contrato.nombre_consorcio
             ? [
@@ -316,7 +340,7 @@ export function TarjetaContrato({
               ]
             : []),
           ...(contrato.observacion
-            ? [{ etiqueta: "Observación", valor: contrato.observacion }]
+            ? [{ etiqueta: "Observación", valor: contrato.observacion, completo: true }]
             : []),
         ]}
       />
@@ -339,22 +363,23 @@ export function TarjetaContrato({
                 padding="sm"
                 bg="var(--mantine-color-default-hover)"
               >
-                <Group justify="space-between" gap="xs">
-                  <Group gap="xs">
-                    <Text size="sm" fw={600}>
-                      {adenda.numero_documento ?? "Sin número"}
+                <Group justify="space-between" gap="xs" wrap="nowrap" align="flex-start">
+                  <Group gap="xs" style={{ minWidth: 0 }}>
+                    <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>
+                      {tituloContrato(adenda)}
                     </Text>
                     <Badge size="sm" variant="outline" radius="sm">
-                      {TIPOS_CONTRATO[adenda.tipo_contrato]}
+                      {adenda.numero_documento ? TIPOS_CONTRATO[adenda.tipo_contrato] : "S/N"}
                     </Badge>
                     {!adenda.activo && (
                       <InsigniaActivo size="sm" activo={false} textos={["Vigente", "De baja"]} />
                     )}
                   </Group>
-                  <Group gap="xs">
+                  <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
                     <Text
                       size="sm"
                       fw={600}
+                      className="gm-numero"
                       c={Number(adenda.variacion_importe) < 0 ? "red" : undefined}
                     >
                       {adenda.variacion_importe === null
@@ -363,20 +388,24 @@ export function TarjetaContrato({
                     </Text>
                     {acciones && (
                       <>
-                        <ActionIcon
-                          variant="subtle"
-                          aria-label="Editar adenda"
-                          onClick={() => acciones.editarContrato(adenda)}
-                        >
-                          <IconEdit size={16} />
-                        </ActionIcon>
-                        <ActionIcon
-                          variant="subtle"
-                          aria-label="Agregar documento a la adenda"
-                          onClick={() => acciones.agregarDocumento(adenda)}
-                        >
-                          <IconFilePlus size={16} />
-                        </ActionIcon>
+                        <Tooltip label="Editar adenda">
+                          <ActionIcon
+                            variant="subtle"
+                            aria-label="Editar adenda"
+                            onClick={() => acciones.editarContrato(adenda)}
+                          >
+                            <IconEdit size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                        <Tooltip label="Adjuntar enlace a la adenda">
+                          <ActionIcon
+                            variant="subtle"
+                            aria-label="Adjuntar enlace a la adenda"
+                            onClick={() => acciones.agregarDocumento(adenda)}
+                          >
+                            <IconLink size={16} />
+                          </ActionIcon>
+                        </Tooltip>
                       </>
                     )}
                   </Group>
@@ -389,8 +418,9 @@ export function TarjetaContrato({
                 <Group gap="xs" mt={4} justify="space-between">
                   <Text size="xs" c="dimmed">
                     Suscripción: {formatearFecha(adenda.fecha_suscripcion)}
-                    {adenda.facturas > 0 &&
-                      ` · Facturado: ${formatearMoneda(adenda.facturado_neto, adenda.moneda)} (${textoFacturas(adenda.facturas)})`}
+                    {adenda.facturas > 0
+                      ? ` · Facturado: ${formatearMoneda(adenda.facturado_neto, adenda.moneda)} (${textoFacturas(adenda.facturas)})`
+                      : " · Sin facturas propias: se facturan en el contrato principal"}
                   </Text>
                   {alVerComprobantes && adenda.facturas > 0 && (
                     <Anchor

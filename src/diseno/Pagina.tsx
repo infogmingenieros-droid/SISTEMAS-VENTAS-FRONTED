@@ -1,25 +1,42 @@
 import { Group, Stack, Text, Title } from "@mantine/core";
 import { useDocumentTitle } from "@mantine/hooks";
 import type { ReactNode } from "react";
+import { useAnunciarRegistro } from "@/diseno/migas";
 
-/** Encabezado estándar de cada vista: título, descripción y acciones a la derecha. */
+/**
+ * Encabezado estándar de cada vista: título (que puede ocupar varias líneas sin desplazar las
+ * acciones), descripción y acciones arriba a la derecha. En una vista de detalle, `volver`
+ * indica el listado al que regresa y el título aparece en las migas de la barra superior.
+ */
 export function Pagina({
   titulo,
   descripcion,
   acciones,
+  volver,
+  insignias,
   children,
 }: {
   titulo: string;
   descripcion?: ReactNode;
   acciones?: ReactNode;
+  /** Ruta del listado de origen: convierte la vista en una ficha con «Volver». */
+  volver?: string;
+  /** Insignias junto al título (estado, tipo). */
+  insignias?: ReactNode;
   children: ReactNode;
 }) {
   useDocumentTitle(`${titulo} · GM Ventas`);
+  useAnunciarRegistro(titulo, volver);
   return (
     <Stack gap="lg">
-      <Group justify="space-between" align="flex-end" gap="md">
-        <div>
-          <Title order={2}>{titulo}</Title>
+      <Group justify="space-between" align="flex-start" gap="md" wrap="nowrap">
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <Group gap="xs" align="center" wrap="wrap">
+            <Title order={2} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+              {titulo}
+            </Title>
+            {insignias}
+          </Group>
           {descripcion && (
             // div: la descripción puede traer insignias o grupos, que no caben en un <p>.
             <Text c="dimmed" size="sm" mt={4} component="div">
@@ -27,7 +44,11 @@ export function Pagina({
             </Text>
           )}
         </div>
-        {acciones && <Group gap="sm">{acciones}</Group>}
+        {acciones && (
+          <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0 }}>
+            {acciones}
+          </Group>
+        )}
       </Group>
       {children}
     </Stack>

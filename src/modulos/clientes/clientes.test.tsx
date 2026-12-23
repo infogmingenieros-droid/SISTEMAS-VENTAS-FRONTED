@@ -78,9 +78,42 @@ describe("Clientes", () => {
     await usuario.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
     await usuario.type(screen.getByLabelText(/Razón social/), "Duplicado");
     await usuario.type(screen.getByLabelText(/Número/), "20555841095");
+    expect(screen.getByText("11/11")).toBeInTheDocument();
+    await usuario.click(screen.getByRole("button", { name: "Registrar cliente" }));
+    expect(
+      await screen.findByText("Ingrese la dirección fiscal: es obligatoria para un RUC."),
+    ).toBeInTheDocument();
+
+    await usuario.type(screen.getByLabelText(/Dirección fiscal/), "Av. Arequipa 1200, Lima");
     await usuario.click(screen.getByRole("button", { name: "Registrar cliente" }));
 
     expect(await screen.findByText("Ya existe un cliente con ese documento.")).toBeInTheDocument();
+  });
+
+  it("la ficha pluraliza, vuelve al listado y advierte al cambiar el RUC", async () => {
+    servidor.use(
+      http.get("*/api/v1/clientes/15", () =>
+        HttpResponse.json(cliente({ total_proyectos: 1, total_comprobantes: 3 })),
+      ),
+      http.get("*/api/v1/clientes", () => HttpResponse.json(pagina([cliente()]))),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario, enrutador } = renderizarApp("/clientes/15");
+
+    expect(await screen.findByText("1 proyecto")).toBeInTheDocument();
+    expect(screen.getByText("3 comprobantes")).toBeInTheDocument();
+    const migas = screen.getByRole("navigation", { name: "Ruta de navegación" });
+    expect(within(migas).getByText("Consorcio Vial Andino S.A.C.")).toBeInTheDocument();
+
+    await usuario.click(screen.getByRole("button", { name: "Editar" }));
+    const numero = await screen.findByLabelText(/Número/);
+    await usuario.clear(numero);
+    await usuario.type(numero, "20100070970");
+    expect(await screen.findByText("Cliente con comprobantes")).toBeInTheDocument();
+    await usuario.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    await usuario.click(screen.getByRole("button", { name: "Volver" }));
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe("/clientes"));
   });
 
   it("en la ficha cambia la dirección principal", async () => {
@@ -104,8 +137,9 @@ describe("Clientes", () => {
       await screen.findByRole("heading", { name: "Consorcio Vial Andino S.A.C." }),
     ).toBeInTheDocument();
     expect(screen.getByText("Principal")).toBeInTheDocument();
-    await usuario.click(screen.getByRole("button", { name: "Acciones de Jr. Puno 455, Cusco" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Usar como principal" }));
+    await usuario.click(
+      screen.getByRole("button", { name: "Marcar como principal Jr. Puno 455, Cusco" }),
+    );
 
     await waitFor(() => expect(cambios).toEqual({ es_principal: true }));
     expect(await screen.findByText("La dirección se actualizó.")).toBeInTheDocument();
