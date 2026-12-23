@@ -1,9 +1,9 @@
 /**
- * Formatos para el Perú: separador de miles «,», decimales «.», S/ para soles y US$ para
- * dólares. Los montos llegan del backend como texto decimal exacto («1180.00»): para
+ * Formatos para el Perú: separador de miles «,», decimales «.», S/ para soles y USD para
+ * dólares (código ISO 4217, como en la representación impresa de SUNAT). Los montos llegan del backend como texto decimal exacto («1180.00»): para
  * mostrarlos basta convertirlos a número; los CÁLCULOS de dinero nunca se hacen con `number`.
  */
-const SIMBOLOS: Record<string, string> = { PEN: "S/", USD: "US$" };
+const SIMBOLOS: Record<string, string> = { PEN: "S/", USD: "USD" };
 const ZONA_PERU = "America/Lima";
 
 const numeroDosDecimales = new Intl.NumberFormat("es-PE", {
@@ -28,7 +28,7 @@ export function simboloMoneda(moneda: string): string {
   return SIMBOLOS[moneda] ?? moneda;
 }
 
-/** «S/ 1,234.50», «US$ 950.00», «-S/ 15.30». Sin dato: «—». */
+/** «S/ 1,234.50», «USD 950.00», «-S/ 15.30». Sin dato: «—». */
 export function formatearMoneda(valor: string | number | null | undefined, moneda = "PEN"): string {
   const numero = aNumero(valor);
   if (numero === null) {

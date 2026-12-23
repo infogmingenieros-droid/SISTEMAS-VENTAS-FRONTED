@@ -24,9 +24,7 @@ describe("Menú por rol", () => {
 
   it("Ventas no ve detracciones ni reportes gerenciales", () => {
     const visibles = etiquetas("VENTAS");
-    expect(visibles).toEqual(
-      expect.arrayContaining(["Clientes", "Borradores", "Cuentas por cobrar"]),
-    );
+    expect(visibles).toEqual(expect.arrayContaining(["Clientes", "Emisión", "Cuentas por cobrar"]));
     expect(visibles).not.toContain("Detracciones");
     expect(visibles).not.toContain("Experiencia");
   });

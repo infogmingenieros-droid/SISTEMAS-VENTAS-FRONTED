@@ -195,7 +195,7 @@ export function PaginaAjustes() {
   return (
     <Pagina
       titulo="Ajustes de saldo"
-      descripcion="Redondeos y diferencias: Contabilidad aprueba hasta S/ 5.00 o US$ 2.00 acumulados por factura; montos mayores, Gerencia."
+      descripcion="Redondeos y diferencias: Contabilidad aprueba hasta S/ 5.00 o USD 2.00 acumulados por factura; montos mayores, Gerencia."
     >
       <Group gap="sm" align="flex-end" wrap="wrap">
         <SegmentedControl

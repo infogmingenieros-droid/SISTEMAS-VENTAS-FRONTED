@@ -15,9 +15,41 @@ export const resumenDetraccionesVacio = {
   registradas_sin_extracto: 0,
 };
 
-/** Backend simulado: cada prueba declara las respuestas que necesita. */
+/**
+ * Backend simulado: cada prueba declara las respuestas que necesita. Por defecto responde las
+ * consultas comunes de la barra (alertas) y las tasas y parámetros del resumen de comprobantes.
+ */
 export const servidor = setupServer(
   http.get("*/api/v1/detracciones/resumen", () => HttpResponse.json(resumenDetraccionesVacio)),
+  http.get("*/api/v1/reportes/cuentas-por-cobrar", () =>
+    HttpResponse.json({ corte: "2026-12-23", clientes: [], facturas: [], totales: [] }),
+  ),
+  http.get("*/api/v1/cobranzas/depositos", () =>
+    HttpResponse.json({ items: [], total: 0, limite: 1, desplazamiento: 0 }),
+  ),
+  http.get("*/api/v1/tasas/vigente", ({ request }) => {
+    const tributo = new URL(request.url).searchParams.get("tributo");
+    return HttpResponse.json({
+      id_tasa: tributo === "IGV" ? 1 : 2,
+      tributo,
+      codigo: tributo === "IGV" ? "1000" : "022",
+      descripcion: tributo === "IGV" ? "IGV" : "Otros servicios empresariales",
+      porcentaje: tributo === "IGV" ? "18.00" : "12.00",
+      vigente_desde: "2018-04-01",
+      vigente_hasta: null,
+    });
+  }),
+  http.get("*/api/v1/parametros", () =>
+    HttpResponse.json([
+      {
+        codigo: "DETRACCION_MONTO_MINIMO",
+        valor: "700.00",
+        moneda: "PEN",
+        descripcion: "Monto mínimo de la operación sujeta a detracción",
+        actualizado_en: "2026-11-20T00:00:00Z",
+      },
+    ]),
+  ),
 );
 
 /** Cuerpo Problem Details (RFC 9457) igual al del backend. */

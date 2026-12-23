@@ -109,8 +109,8 @@ export function SelectorLineaServicio(props: Omit<SelectProps, "data">) {
 }
 
 export const MONEDAS = [
-  { value: "PEN", label: "Soles (S/)" },
-  { value: "USD", label: "Dólares (US$)" },
+  { value: "PEN", label: "Soles (PEN)" },
+  { value: "USD", label: "Dólares (USD)" },
 ];
 
 /** Monto con dos decimales y separador de miles; el valor se convierte con `montoParaApi`. */
@@ -123,7 +123,9 @@ export function CampoMonto({ moneda, ...props }: { moneda?: string } & NumberInp
       decimalSeparator="."
       hideControls
       leftSection={moneda ? simboloMoneda(moneda) : undefined}
-      leftSectionWidth={moneda ? 44 : undefined}
+      leftSectionWidth={moneda ? 48 : undefined}
+      leftSectionProps={{ style: { fontSize: "var(--mantine-font-size-xs)", fontWeight: 600 } }}
+      classNames={{ input: "gm-numero" }}
       {...props}
     />
   );

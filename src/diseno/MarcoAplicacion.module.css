@@ -3,14 +3,45 @@
   background-color: var(--gm-lateral-fondo);
   border-inline-end: none;
   color: rgba(255, 255, 255, 0.86);
+  transition:
+    width 200ms ease,
+    box-shadow 200ms ease;
 }
 
+/* Riel desplegado al pasar el puntero: se superpone al contenido sin desplazarlo. */
+.lateral.desplegado {
+  width: 272px;
+  z-index: 150;
+  border-inline-end: 1px solid var(--gm-lateral-borde);
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.08),
+    12px 0 32px -8px rgba(15, 23, 42, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lateral {
+    transition: none;
+  }
+}
+
+/* Marca con aire alrededor y un divisor sutil, inset, alineado con el borde de la barra. */
 .marca {
+  position: relative;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   height: 64px;
-  padding-inline: var(--mantine-spacing-md);
-  border-bottom: 1px solid var(--gm-lateral-borde);
+  padding-inline: 22px;
+  overflow: hidden;
+}
+
+.marca::after {
+  content: "";
+  position: absolute;
+  inset-inline: 16px;
+  bottom: 0;
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .marcaColapsada {
@@ -18,9 +49,30 @@
   padding-inline: 0;
 }
 
+.marcaColapsada::after {
+  inset-inline: 14px;
+}
+
+/*
+ * Lista desplazable: el borde inferior se difumina para indicar que hay más opciones, y el
+ * relleno final permite que la última («Ajustes de saldo», «Parámetros»…) quede entera a la vista.
+ */
+.desplazable {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+}
+
+.listaMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px var(--mantine-spacing-sm) 28px;
+}
+
 .seccion {
-  margin: var(--mantine-spacing-md) 0 6px;
+  margin: 14px 0 4px;
   padding-inline: 12px;
+  white-space: nowrap;
+  overflow: hidden;
   color: rgba(255, 255, 255, 0.45);
   font-size: 11px;
   font-weight: 600;
@@ -39,10 +91,12 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
-  padding: 8px 12px;
+  min-height: 38px;
+  padding: 7px 12px;
   border-radius: var(--mantine-radius-md);
   color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
   font-size: var(--mantine-font-size-sm);
   font-weight: 500;
   text-decoration: none;
@@ -91,6 +145,7 @@
 }
 
 .pie {
+  flex-shrink: 0;
   padding: var(--mantine-spacing-xs);
   border-top: 1px solid var(--gm-lateral-borde);
 }
@@ -105,6 +160,13 @@
   border-radius: var(--mantine-radius-md);
   color: rgba(255, 255, 255, 0.6);
   font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.botonColapsar:focus-visible {
+  outline: 2px solid var(--gm-color-hoja);
+  outline-offset: 1px;
 }
 
 .botonColapsar:hover {
@@ -204,4 +266,29 @@
 .contenedor {
   max-width: 1440px;
   margin-inline: auto;
+}
+
+/* Acceso al menú de la cuenta en la barra superior. */
+.usuario {
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--mantine-radius-xl);
+  transition: background-color 120ms ease;
+}
+
+.usuario:hover,
+.usuario[data-expanded] {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.usuario:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+/* Cabecera del menú de la cuenta: avatar, nombre, correo y rol. */
+.cabeceraUsuario {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 10px 12px;
 }

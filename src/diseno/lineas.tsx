@@ -1,4 +1,4 @@
-import { Badge, type BadgeProps, type MantineColor } from "@mantine/core";
+import { Box, type BoxProps, type MantineColor, Tooltip } from "@mantine/core";
 import {
   type Icon,
   IconBriefcase,
@@ -33,22 +33,32 @@ export function estiloDeLinea(codigo: string | null | undefined) {
   return (codigo && ESTILOS[codigo]) || ESTILO_GENERAL;
 }
 
-/** Insignia de la línea de servicio con su nombre completo, color e ícono. */
+/**
+ * Línea de servicio como texto neutro con un punto de color discreto (6 px): se lee como dato,
+ * no como etiqueta llamativa. Si el nombre no cabe, se recorta con «…» y el globo lo muestra
+ * completo (también con el teclado).
+ */
 export function InsigniaLinea({
   linea,
   ...props
-}: { linea: { codigo: string; nombre: string } } & BadgeProps) {
-  const { color, icono: Icono } = estiloDeLinea(linea.codigo);
+}: { linea: { codigo: string; nombre: string } } & BoxProps) {
+  const { color } = estiloDeLinea(linea.codigo);
   return (
-    <Badge
-      variant="light"
-      color={color}
-      radius="sm"
-      leftSection={<Icono size={12} stroke={2} aria-hidden />}
-      style={{ maxWidth: "100%" }}
-      {...props}
-    >
-      {linea.nombre}
-    </Badge>
+    <Tooltip label={linea.nombre} openDelay={300} multiline maw={320}>
+      <Box
+        component="span"
+        className="gm-linea-servicio"
+        tabIndex={0}
+        aria-label={`Línea de servicio: ${linea.nombre}`}
+        {...props}
+      >
+        <span
+          className="gm-linea-punto"
+          style={{ backgroundColor: `var(--mantine-color-${color}-6)` }}
+          aria-hidden
+        />
+        <span className="gm-linea-nombre">{linea.nombre}</span>
+      </Box>
+    </Tooltip>
   );
 }

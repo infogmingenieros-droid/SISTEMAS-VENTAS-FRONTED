@@ -130,6 +130,8 @@ describe("Borradores", () => {
     expect(enviado).toMatchObject({
       tipo: "FACTURA",
       id_contratante: 15,
+      // Al elegir el cliente se propone su dirección fiscal principal.
+      id_direccion: 1,
       id_proyecto: 8,
       moneda: "PEN",
       tipo_cambio: null,
@@ -146,8 +148,14 @@ describe("Borradores", () => {
       ],
       cuotas: [],
     });
-    expect(await screen.findByText("S/ 1,416.00 (12 %, código 022)")).toBeInTheDocument();
-    expect(screen.getByText("S/ 10,384.00")).toBeInTheDocument();
+    // El resumen lateral pasa a mostrar el cálculo del sistema.
+    await screen.findByRole("button", { name: "Guardar cambios" });
+    const resumen = screen.getByRole("complementary", { name: "Resumen del comprobante" });
+    expect(await within(resumen).findByText("Calculado al 23/11/2026")).toBeInTheDocument();
+    expect(within(resumen).getByText("1001 · Sujeta a detracción")).toBeInTheDocument();
+    expect(within(resumen).getByText("022 · 12 %")).toBeInTheDocument();
+    expect(within(resumen).getByText("S/ 1,416.00")).toBeInTheDocument();
+    expect(within(resumen).getByText("S/ 10,384.00")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Emitir" })).not.toBeInTheDocument();
   });
 
@@ -183,7 +191,8 @@ describe("Borradores", () => {
     await usuario.click(await within(dialogo).findByRole("button", { name: "Emitir E001-325" }));
 
     await waitFor(() => expect(enrutador.state.location.pathname).toBe("/comprobantes/900"));
-    expect(enviado).toMatchObject({ serie: "E001" });
+    // El correlativo propuesto no se envía: lo asigna el backend con la serie bloqueada.
+    expect(enviado).toMatchObject({ serie: "E001", correlativo: null });
     expect(await screen.findByRole("heading", { name: "Factura E001-325" })).toBeInTheDocument();
   });
 
@@ -271,6 +280,9 @@ describe("Borradores", () => {
     expect(await within(tabla).findByText("N.° 40")).toBeInTheDocument();
     expect(within(tabla).getByText("S/ 11,800.00")).toBeInTheDocument();
     expect(within(tabla).getByText("Corrige E001-325")).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Por emitir (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Emitidos (0)" })).toBeInTheDocument();
+    expect(within(tabla).getByRole("link", { name: "Editar el borrador 40" })).toBeInTheDocument();
   });
 });
 
@@ -297,7 +309,8 @@ describe("Notas de crédito y comprobantes", () => {
     );
     const { usuario } = renderizarApp("/borradores/nuevo?tipo=NOTA_CREDITO&factura=900");
 
-    expect(await screen.findByText("E001-325")).toBeInTheDocument();
+    const facturas = await screen.findByRole("table", { name: "Facturas modificadas" });
+    expect(within(facturas).getByText("E001-325")).toBeInTheDocument();
     await usuario.click(screen.getByRole("combobox", { name: /^Tipo de nota/ }));
     await usuario.click(await screen.findByRole("option", { name: /13 · Ajuste/ }));
     await usuario.type(screen.getByRole("textbox", { name: /^Motivo/ }), "Reprogramación de pagos");
@@ -322,12 +335,12 @@ describe("Notas de crédito y comprobantes", () => {
     );
     const { usuario } = renderizarApp("/borradores/nuevo?tipo=NOTA_CREDITO&factura=900");
 
-    expect(await screen.findByText("E001-325")).toBeInTheDocument();
+    const facturas = await screen.findByRole("table", { name: "Facturas modificadas" });
+    expect(within(facturas).getByText("E001-325")).toBeInTheDocument();
     await usuario.click(screen.getByRole("combobox", { name: /^Tipo de nota/ }));
     await usuario.click(await screen.findByRole("option", { name: /03 · Corrección/ }));
     expect(screen.getByText(/La nota 03 corrige la descripción/)).toBeInTheDocument();
     await usuario.type(screen.getByRole("textbox", { name: /^Motivo/ }), "ERROR EN LA DESCRIPCION");
-    await usuario.type(screen.getByRole("textbox", { name: "Importe afectado de E001-325" }), "0");
     const descripcion = screen.getByRole("textbox", { name: /^Descripción/ });
     await usuario.clear(descripcion);
     await usuario.type(descripcion, "DICE: Servicio PAC; DEBE DECIR: Servicio PAC tramo 2");
@@ -341,7 +354,8 @@ describe("Notas de crédito y comprobantes", () => {
         tipo: "NOTA_CREDITO",
         codigo_tipo_nota: "03",
         motivo: "ERROR EN LA DESCRIPCION",
-        facturas: [{ id_factura: 900, monto_afectado: "0.00" }],
+        // Con una sola factura el backend toma como importe afectado el total de la nota.
+        facturas: [{ id_factura: 900, monto_afectado: null }],
         conceptos: [
           {
             descripcion: "DICE: Servicio PAC; DEBE DECIR: Servicio PAC tramo 2",
@@ -667,5 +681,162 @@ describe("Comprobantes según la especificación", () => {
     expect(await screen.findByRole("textbox", { name: "Monto de la cuota 2" })).toHaveValue(
       "5,192.00",
     );
+  });
+});
+
+const SERIES = [
+  {
+    id_serie: 1,
+    codigo_sunat: "01",
+    tipo_comprobante: "FACTURA",
+    serie: "E001",
+    ultimo_correlativo: 324,
+    activa: true,
+    siguiente_correlativo: 325,
+  },
+];
+
+const RESUMEN_BORRADOR = {
+  id_borrador: 40,
+  tipo: "FACTURA" as const,
+  estado: "BORRADOR" as const,
+  cliente: borrador().cliente,
+  moneda: "PEN",
+  total_estimado: "11800.00",
+  id_comprobante: null,
+  creado_en: "2026-11-23T15:00:00Z",
+};
+
+describe("Emisión", () => {
+  it("emite desde el listado con un número faltante y descarta con confirmación", async () => {
+    let emitido: unknown = null;
+    let descartado: unknown = null;
+    servidor.use(
+      http.get("*/api/v1/borradores/40", () => HttpResponse.json(borrador())),
+      http.get("*/api/v1/borradores", () => HttpResponse.json(pagina([RESUMEN_BORRADOR]))),
+      http.get("*/api/v1/series", () => HttpResponse.json(SERIES)),
+      http.post("*/api/v1/borradores/40/emitir", async ({ request }) => {
+        emitido = await request.json();
+        return HttpResponse.json(comprobante(), { status: 201 });
+      }),
+      http.post("*/api/v1/borradores/40/descartar", async ({ request }) => {
+        descartado = await request.json();
+        return HttpResponse.json(borrador({ estado: "DESCARTADO" }));
+      }),
+      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("ADMINISTRADOR")),
+    );
+    const { usuario, enrutador } = renderizarApp("/borradores");
+
+    const tabla = await screen.findByRole("table", { name: "Borradores" });
+    await usuario.click(
+      await within(tabla).findByRole("button", { name: "Descartar el borrador 40" }),
+    );
+    let dialogo = await screen.findByRole("dialog");
+    await usuario.type(within(dialogo).getByRole("textbox", { name: /Motivo/ }), "Duplicado");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Descartar borrador" }));
+    await waitFor(() => expect(descartado).toEqual({ motivo: "Duplicado" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await usuario.click(within(tabla).getByRole("button", { name: "Emitir el borrador 40" }));
+    dialogo = await screen.findByRole("dialog");
+    expect(
+      await within(dialogo).findByText("Consorcio Vial Andino S.A.C. · RUC 20555841095"),
+    ).toBeInTheDocument();
+    const correlativo = within(dialogo).getByRole("textbox", { name: /Correlativo/ });
+    expect(correlativo).toHaveValue("325");
+    await usuario.clear(correlativo);
+    await usuario.type(correlativo, "326");
+    expect(await within(dialogo).findByText(/no se saltan números/)).toBeInTheDocument();
+    expect(within(dialogo).getByRole("button", { name: "Emitir E001-326" })).toBeDisabled();
+    await usuario.clear(correlativo);
+    await usuario.type(correlativo, "300");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Emitir E001-300" }));
+
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe("/comprobantes/900"));
+    expect(emitido).toMatchObject({ serie: "E001", correlativo: 300 });
+  });
+
+  it("los emitidos enlazan al comprobante y el listado vacío invita a crear uno", async () => {
+    servidor.use(
+      http.get("*/api/v1/borradores", ({ request }) =>
+        new URL(request.url).searchParams.get("estado") === "EMITIDO"
+          ? HttpResponse.json(
+              pagina([{ ...RESUMEN_BORRADOR, estado: "EMITIDO", id_comprobante: 900 }]),
+            )
+          : HttpResponse.json(pagina([])),
+      ),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario } = renderizarApp("/borradores");
+
+    expect(await screen.findByText("No hay comprobantes por emitir")).toBeInTheDocument();
+    const tabla = screen.getByRole("table", { name: "Borradores" });
+    expect(within(tabla).getByRole("link", { name: "Nueva factura" })).toHaveAttribute(
+      "href",
+      "/borradores/nuevo?tipo=FACTURA",
+    );
+    await usuario.click(screen.getByRole("radio", { name: /^Emitidos/ }));
+    expect(await within(tabla).findByRole("link", { name: /Ver comprobante/ })).toHaveAttribute(
+      "href",
+      "/comprobantes/900",
+    );
+  });
+
+  it("explica la dirección y el contrato vacíos y pide el tipo de cambio solo en dólares", async () => {
+    servidor.use(
+      http.get("*/api/v1/clientes/15", () => HttpResponse.json(cliente({ direcciones: [] }))),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario } = renderizarApp("/borradores/nuevo?tipo=FACTURA");
+
+    expect(await screen.findByRole("heading", { name: "Nueva factura" })).toBeInTheDocument();
+    expect(screen.getByText(/Guarda el borrador para revisar/)).toBeInTheDocument();
+    await usuario.click(await screen.findByRole("combobox", { name: /^Cliente/ }));
+    await usuario.click(await screen.findByRole("option", { name: /Consorcio Vial Andino/ }));
+    expect(await screen.findByText("Sin dirección fiscal registrada.")).toBeInTheDocument();
+    await usuario.click(screen.getByRole("button", { name: "Agregar dirección" }));
+    const alta = await screen.findByRole("dialog", { name: "Agregar dirección fiscal" });
+    await usuario.click(within(alta).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await usuario.click(screen.getByRole("combobox", { name: /^Proyecto/ }));
+    await usuario.click(await screen.findByRole("option", { name: /PAC del Corredor Vial/ }));
+    expect(await screen.findByText("Sin contratos registrados.")).toBeInTheDocument();
+
+    expect(screen.queryByRole("textbox", { name: /Tipo de cambio/ })).not.toBeInTheDocument();
+    await usuario.click(screen.getByRole("combobox", { name: "Moneda" }));
+    await usuario.click(await screen.findByRole("option", { name: "Dólares (USD)" }));
+    expect(screen.getByRole("textbox", { name: /Tipo de cambio \(SBS\)/ })).toBeInTheDocument();
+  });
+
+  it("una anulación afecta el 100 % y copia las líneas de la factura", async () => {
+    servidor.use(
+      http.get("*/api/v1/comprobantes/900", () => HttpResponse.json(comprobante())),
+      http.get("*/api/v1/comprobantes", () => HttpResponse.json(pagina([]))),
+      ...referencias(),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario } = renderizarApp("/borradores/nuevo?tipo=NOTA_CREDITO&factura=900");
+
+    const facturas = await screen.findByRole("table", { name: "Facturas modificadas" });
+    expect(within(facturas).getByText(/^100 % · S\/ 11,800.00$/)).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Datos que no se modifican" })).toHaveTextContent(
+      "Consorcio Vial Andino",
+    );
+    expect(screen.getByText(/Las líneas se copian de la factura afectada/)).toBeInTheDocument();
+    const resumen = screen.getByRole("complementary", { name: "Resumen del comprobante" });
+    expect(within(resumen).getByText("S/ 11,800.00")).toBeInTheDocument();
+
+    await usuario.click(screen.getByRole("button", { name: "Escribir las líneas" }));
+    expect(screen.getByRole("textbox", { name: /^Descripción/ })).toBeInTheDocument();
+
+    // Un descuento por ítem toma su importe de las líneas.
+    await usuario.click(screen.getByRole("combobox", { name: /^Tipo de nota/ }));
+    await usuario.click(await screen.findByRole("option", { name: /05 · Descuento por ítem/ }));
+    await usuario.type(screen.getByRole("textbox", { name: /^Valor unitario/ }), "1000");
+    expect(await within(facturas).findByText("S/ 1,180.00")).toBeInTheDocument();
   });
 });

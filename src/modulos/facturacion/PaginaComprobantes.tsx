@@ -1,6 +1,16 @@
-import { Anchor, Badge, Button, Group, NumberInput, Tabs, Text } from "@mantine/core";
+import {
+  ActionIcon,
+  Anchor,
+  Badge,
+  Button,
+  Group,
+  Menu,
+  NumberInput,
+  Tabs,
+  Text,
+} from "@mantine/core";
 import { MonthPickerInput } from "@mantine/dates";
-import { IconFilePlus } from "@tabler/icons-react";
+import { IconChevronDown, IconFilePlus, IconReceiptRefund } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { Link, useNavigate } from "react-router";
@@ -113,6 +123,58 @@ export function rangoDelMes(mes: string): { desde?: string; hasta?: string } {
 }
 
 /**
+ * Botón dividido para empezar un comprobante: la acción principal sigue a la pestaña elegida
+ * (factura o nota de crédito) y el desplegable ofrece ambos tipos. Lleva al flujo de Emisión.
+ */
+function BotonNuevoComprobante({ nota }: { nota: boolean }) {
+  return (
+    <Group gap={0} wrap="nowrap">
+      <Button
+        component={Link}
+        to={nota ? "/borradores/nuevo?tipo=NOTA_CREDITO" : "/borradores/nuevo?tipo=FACTURA"}
+        leftSection={nota ? <IconReceiptRefund size={18} /> : <IconFilePlus size={18} />}
+        style={{ borderStartEndRadius: 0, borderEndEndRadius: 0 }}
+      >
+        {nota ? "Nueva nota de crédito" : "Nueva factura"}
+      </Button>
+      <Menu position="bottom-end" width={240} shadow="lg" radius="md">
+        <Menu.Target>
+          <ActionIcon
+            size={36}
+            variant="filled"
+            aria-label="Elegir el tipo de comprobante"
+            style={{
+              borderStartStartRadius: 0,
+              borderEndStartRadius: 0,
+              borderInlineStart: "1px solid rgba(255, 255, 255, 0.35)",
+            }}
+          >
+            <IconChevronDown size={16} />
+          </ActionIcon>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Label>Nuevo comprobante</Menu.Label>
+          <Menu.Item
+            component={Link}
+            to="/borradores/nuevo?tipo=FACTURA"
+            leftSection={<IconFilePlus size={16} />}
+          >
+            Factura (01)
+          </Menu.Item>
+          <Menu.Item
+            component={Link}
+            to="/borradores/nuevo?tipo=NOTA_CREDITO"
+            leftSection={<IconReceiptRefund size={16} />}
+          >
+            Nota de crédito (07)
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </Group>
+  );
+}
+
+/**
  * Comprobantes registrados por tipo y mes, como pide la especificación: se elige el tipo de
  * documento, el periodo y se abre la ficha con un clic en la fila.
  */
@@ -140,17 +202,7 @@ export function PaginaComprobantes() {
     <Pagina
       titulo="Comprobantes"
       descripcion="Facturas y notas de crédito registradas: elija el tipo y el mes, y abra la ficha con un clic."
-      acciones={
-        tiene("comprobantes:borrador") && (
-          <Button
-            component={Link}
-            to={nuevaNota ? "/borradores/nuevo?tipo=NOTA_CREDITO" : "/borradores/nuevo"}
-            leftSection={<IconFilePlus size={18} />}
-          >
-            {nuevaNota ? "Nueva nota de crédito" : "Nueva factura"}
-          </Button>
-        )
-      }
+      acciones={tiene("comprobantes:borrador") && <BotonNuevoComprobante nota={nuevaNota} />}
     >
       <Tabs value={tipo} onChange={(valor) => cambiar({ tipo: valor === "01" ? null : valor })}>
         <Tabs.List>

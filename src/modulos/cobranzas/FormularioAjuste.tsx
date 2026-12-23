@@ -24,7 +24,7 @@ import { montoParaApi } from "@/utilidades/montos";
 
 /**
  * Solicitud de ajuste del saldo de una factura (redondeo, comisión bancaria…). El backend
- * decide si lo aprueba Contabilidad (hasta S/ 5.00 o US$ 2.00 acumulados) o Gerencia.
+ * decide si lo aprueba Contabilidad (hasta S/ 5.00 o USD 2.00 acumulados) o Gerencia.
  */
 export function FormularioAjuste({
   cobranza,

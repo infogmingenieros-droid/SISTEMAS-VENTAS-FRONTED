@@ -2,7 +2,9 @@ import {
   Alert,
   Button,
   Card,
-  Group,
+  Divider,
+  Grid,
+  Modal,
   Select,
   SimpleGrid,
   Stack,
@@ -12,17 +14,23 @@ import {
   Title,
 } from "@mantine/core";
 import { schemaResolver, type UseFormReturnType, useForm } from "@mantine/form";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
-import type { BorradorSalida, ContratoSalida } from "@/api/esquema";
+import type { BorradorSalida, Calculo, ContratoSalida } from "@/api/esquema";
 import { consultasReferencia } from "@/api/referencias";
+import { CampoVacio } from "@/diseno/CampoVacio";
 import { CampoMonto, MONEDAS, SelectorCliente } from "@/diseno/campos";
+import { Etiqueta } from "@/diseno/Etiqueta";
 import { erroresPorCampo, textoOpcional } from "@/diseno/formularios";
+import { notificarExito } from "@/diseno/notificaciones";
 import { consultasClientes } from "@/modulos/clientes/consultas";
+import { FormularioDireccion } from "@/modulos/clientes/FormularioDireccion";
+import { estimarDetraccion, estimarTotales, tipoOperacion } from "@/modulos/facturacion/calculos";
 import { nuevaClave } from "@/modulos/facturacion/consultas";
 import {
   type CuotaEditable,
@@ -32,9 +40,16 @@ import {
   lineaVacia,
   valorVentaEstimado,
 } from "@/modulos/facturacion/EditorLineas";
+import {
+  FilaResumen,
+  RecuadroDetraccion,
+  ResumenComprobante,
+} from "@/modulos/facturacion/ResumenComprobante";
 import { consultasProyectos, nombreContrato } from "@/modulos/proyectos/consultas";
+import { FormularioContrato } from "@/modulos/proyectos/FormularioContrato";
+import { usePermisos } from "@/sesion/permisos";
 import { comparar, conIgv, decimalParaApi, restar } from "@/utilidades/decimal";
-import { formatearMoneda, hoyEnLima } from "@/utilidades/formato";
+import { formatearFecha, formatearMoneda, hoyEnLima } from "@/utilidades/formato";
 import { montoParaApi } from "@/utilidades/montos";
 
 export interface ValoresFactura {
@@ -263,16 +278,110 @@ function SaldoDelContrato({
   );
 }
 
+/** Dirección fiscal: lectura limpia si hay una, selector si hay varias, aviso si no hay. */
+function CampoDireccion({
+  formulario,
+  idCliente,
+  soloLectura,
+  alAgregar,
+}: {
+  formulario: UseFormReturnType<ValoresFactura>;
+  idCliente: number | null;
+  soloLectura: boolean;
+  alAgregar: (() => void) | null;
+}) {
+  const cliente = useQuery({
+    ...consultasClientes.detalle(idCliente ?? 0),
+    enabled: idCliente !== null,
+  });
+  const etiqueta = (
+    <Etiqueta
+      texto="Dirección fiscal"
+      ayuda="Domicilio fiscal del cliente que se imprime en el comprobante. Si no elige una, se usa la principal."
+    />
+  );
+  const activas = (cliente.data?.direcciones ?? []).filter((d) => d.activa);
+  const principal = activas.find((d) => d.es_principal) ?? activas[0];
+  const props = formulario.getInputProps("id_direccion");
+  if (idCliente === null || cliente.isPending) {
+    return (
+      <Select
+        label={etiqueta}
+        data={[]}
+        disabled
+        placeholder={idCliente === null ? "Elija primero el cliente" : "Cargando direcciones…"}
+      />
+    );
+  }
+  if (activas.length === 0) {
+    return (
+      <CampoVacio
+        etiqueta={etiqueta}
+        mensaje="Sin dirección fiscal registrada."
+        error={props.error}
+        accion={
+          alAgregar &&
+          !soloLectura && (
+            <Button
+              size="compact-sm"
+              variant="light"
+              leftSection={<IconPlus size={14} />}
+              onClick={alAgregar}
+            >
+              Agregar dirección
+            </Button>
+          )
+        }
+      />
+    );
+  }
+  if (activas.length === 1 && principal) {
+    return (
+      <TextInput
+        label={etiqueta}
+        value={principal.direccion}
+        readOnly
+        title={principal.direccion}
+        classNames={{ input: "gm-campo-lectura" }}
+        error={props.error}
+      />
+    );
+  }
+  return (
+    <Select
+      label={etiqueta}
+      searchable
+      clearable
+      disabled={soloLectura}
+      placeholder={principal ? `Principal: ${principal.direccion}` : undefined}
+      data={activas.map((d) => ({
+        value: String(d.id_direccion),
+        label: `${d.direccion}${d.es_principal ? " (principal)" : ""}`,
+      }))}
+      key={formulario.key("id_direccion")}
+      {...props}
+    />
+  );
+}
+
 /** Datos del cliente, proyecto y contrato: cada selección acota la siguiente. */
 function DatosComerciales({
   formulario,
   tasaIgv,
   esCorreccion,
+  soloLectura,
+  preseleccionar,
+  setDialogo,
 }: {
   formulario: UseFormReturnType<ValoresFactura>;
   tasaIgv: string | undefined;
   esCorreccion: boolean;
+  soloLectura: boolean;
+  /** Al elegir otro cliente (o registrar su primera dirección) se propone su dirección principal. */
+  preseleccionar: RefObject<boolean>;
+  setDialogo: (dialogo: DialogoAlta) => void;
 }) {
+  const { tiene } = usePermisos();
   const v = formulario.getValues();
   const idCliente = v.id_contratante ? Number(v.id_contratante) : null;
   const idProyecto = v.id_proyecto ? Number(v.id_proyecto) : null;
@@ -299,66 +408,133 @@ function DatosComerciales({
     (c) => c.activo && c.id_contratante === idCliente,
   );
   const elegido = contratos.find((c) => String(c.id_contrato) === v.id_contrato);
+  const principal = (cliente.data?.direcciones ?? []).find((d) => d.activa && d.es_principal);
+  const idPrincipal = principal ? String(principal.id_direccion) : null;
+
+  useEffect(() => {
+    if (preseleccionar.current && idPrincipal !== null) {
+      preseleccionar.current = false;
+      formulario.setFieldValue("id_direccion", idPrincipal);
+    }
+  }, [idPrincipal, formulario, preseleccionar]);
+
+  const etiquetaContrato = (
+    <Etiqueta
+      texto="Contrato u orden de servicio"
+      ayuda="Opcional. Vincula la factura al contrato que la respalda: controla su saldo por facturar y acredita la experiencia."
+    />
+  );
+  const proyectoProps = formulario.getInputProps("id_proyecto");
+  const sinProyectos = proyectos.isSuccess && proyectos.data.items.length === 0;
 
   return (
     <Stack gap="sm">
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" verticalSpacing="md">
         <SelectorCliente
           label="Cliente"
           withAsterisk
+          disabled={soloLectura}
           key={formulario.key("id_contratante")}
           {...formulario.getInputProps("id_contratante")}
           onChange={(valor) => {
+            preseleccionar.current = valor !== null;
             formulario.setFieldValue("id_contratante", valor);
             formulario.setFieldValue("id_direccion", null);
             formulario.setFieldValue("id_proyecto", null);
             formulario.setFieldValue("id_contrato", null);
           }}
         />
-        <Select
-          label="Dirección fiscal"
-          description="Vacía: se usa la principal del cliente."
-          clearable
-          disabled={idCliente === null}
-          data={(cliente.data?.direcciones ?? [])
-            .filter((d) => d.activa)
-            .map((d) => ({
-              value: String(d.id_direccion),
-              label: `${d.direccion}${d.es_principal ? " (principal)" : ""}`,
+        <CampoDireccion
+          formulario={formulario}
+          idCliente={idCliente}
+          soloLectura={soloLectura}
+          alAgregar={tiene("clientes:escribir") ? () => setDialogo("direccion") : null}
+        />
+        {sinProyectos ? (
+          <CampoVacio
+            etiqueta="Proyecto"
+            obligatorio
+            mensaje="Sin proyectos registrados."
+            error={proyectoProps.error}
+            accion={
+              <Button
+                size="compact-sm"
+                variant="light"
+                component="a"
+                href="/proyectos"
+                target="_blank"
+                rel="noopener"
+              >
+                Abrir Proyectos
+              </Button>
+            }
+          />
+        ) : (
+          <Select
+            label="Proyecto"
+            withAsterisk
+            searchable
+            disabled={soloLectura || idCliente === null}
+            placeholder={
+              idCliente === null
+                ? "Elija primero el cliente"
+                : proyectos.isPending
+                  ? "Cargando proyectos…"
+                  : "Busque el proyecto"
+            }
+            nothingFoundMessage="Sin coincidencias"
+            data={(proyectos.data?.items ?? []).map((p) => ({
+              value: String(p.id_proyecto),
+              label: p.nombre,
             }))}
-          key={formulario.key("id_direccion")}
-          {...formulario.getInputProps("id_direccion")}
-        />
-        <Select
-          label="Proyecto"
-          withAsterisk
-          searchable
-          disabled={idCliente === null}
-          nothingFoundMessage="El cliente no tiene proyectos"
-          data={(proyectos.data?.items ?? []).map((p) => ({
-            value: String(p.id_proyecto),
-            label: p.nombre,
-          }))}
-          key={formulario.key("id_proyecto")}
-          {...formulario.getInputProps("id_proyecto")}
-          onChange={(valor) => {
-            formulario.setFieldValue("id_proyecto", valor);
-            formulario.setFieldValue("id_contrato", null);
-          }}
-        />
-        <Select
-          label="Contrato u orden de servicio"
-          description="Opcional; respalda la experiencia acreditada."
-          clearable
-          disabled={idProyecto === null}
-          nothingFoundMessage="Sin contratos vigentes del cliente en el proyecto"
-          data={contratos.map((c) => ({
-            value: String(c.id_contrato),
-            label: nombreContrato(c),
-          }))}
-          key={formulario.key("id_contrato")}
-          {...formulario.getInputProps("id_contrato")}
-        />
+            key={formulario.key("id_proyecto")}
+            {...proyectoProps}
+            onChange={(valor) => {
+              formulario.setFieldValue("id_proyecto", valor);
+              formulario.setFieldValue("id_contrato", null);
+            }}
+          />
+        )}
+        {idProyecto !== null && proyecto.isSuccess && contratos.length === 0 ? (
+          <CampoVacio
+            etiqueta={etiquetaContrato}
+            mensaje="Sin contratos registrados."
+            accion={
+              tiene("proyectos:escribir") &&
+              !soloLectura && (
+                <Button
+                  size="compact-sm"
+                  variant="light"
+                  leftSection={<IconPlus size={14} />}
+                  onClick={() => setDialogo("contrato")}
+                >
+                  Registrar contrato
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <Select
+            label={etiquetaContrato}
+            clearable
+            searchable
+            disabled={soloLectura || idProyecto === null || proyecto.isPending}
+            placeholder={
+              idProyecto === null
+                ? "Elija primero el proyecto"
+                : proyecto.isPending
+                  ? "Cargando contratos…"
+                  : "Opcional"
+            }
+            nothingFoundMessage="Sin coincidencias"
+            data={contratos.map((c) => ({
+              value: String(c.id_contrato),
+              label: nombreContrato(c),
+            }))}
+            key={formulario.key("id_contrato")}
+            {...formulario.getInputProps("id_contrato")}
+          />
+        )}
       </SimpleGrid>
       {elegido && (
         <SaldoDelContrato
@@ -371,6 +547,219 @@ function DatosComerciales({
         />
       )}
     </Stack>
+  );
+}
+
+type DialogoAlta = "direccion" | "contrato" | null;
+
+/**
+ * Altas rápidas sin salir de la factura: la dirección fiscal del cliente o el contrato del
+ * proyecto. Van fuera del <form> de la factura (cada una tiene su propio formulario).
+ */
+function DialogosAlta({
+  dialogo,
+  idCliente,
+  idProyecto,
+  alCerrar,
+  alRegistrarDireccion,
+}: {
+  dialogo: DialogoAlta;
+  idCliente: number | null;
+  idProyecto: number | null;
+  alCerrar: () => void;
+  alRegistrarDireccion: () => void;
+}) {
+  const cliente = useQuery({
+    ...consultasClientes.detalle(idCliente ?? 0),
+    enabled: idCliente !== null,
+  });
+  const proyecto = useQuery({
+    ...consultasProyectos.detalle(idProyecto ?? 0),
+    enabled: idProyecto !== null,
+  });
+  return (
+    <>
+      <Modal
+        opened={dialogo === "direccion" && idCliente !== null}
+        onClose={alCerrar}
+        title="Agregar dirección fiscal"
+        size="lg"
+      >
+        {idCliente !== null && (
+          <FormularioDireccion
+            idCliente={idCliente}
+            esPrimera={!(cliente.data?.direcciones ?? []).some((d) => d.activa)}
+            alCancelar={alCerrar}
+            alGuardar={() => {
+              alRegistrarDireccion();
+              alCerrar();
+              notificarExito("La dirección quedó registrada en la ficha del cliente.");
+            }}
+          />
+        )}
+      </Modal>
+      <Modal
+        opened={dialogo === "contrato" && proyecto.data !== undefined}
+        onClose={alCerrar}
+        title="Registrar contrato u orden de servicio"
+        size="xl"
+      >
+        {proyecto.data && (
+          <FormularioContrato
+            proyecto={proyecto.data}
+            alCancelar={alCerrar}
+            alGuardar={() => {
+              alCerrar();
+              notificarExito("El contrato quedó registrado en el proyecto; ya puede elegirlo.");
+            }}
+          />
+        )}
+      </Modal>
+    </>
+  );
+}
+
+/** Resumen en vivo de la factura: el cálculo del sistema si está guardado; si no, una estimación. */
+function ResumenFactura({
+  valores,
+  calculo,
+  modificado,
+  soloLectura,
+  guardando,
+  esNuevo,
+  alCancelar,
+}: {
+  valores: ValoresFactura;
+  calculo: Calculo | null | undefined;
+  modificado: boolean;
+  soloLectura: boolean;
+  guardando: boolean;
+  esNuevo: boolean;
+  alCancelar: () => void;
+}) {
+  const hoy = hoyEnLima();
+  const usarCalculo = calculo !== null && calculo !== undefined && !modificado;
+  const codigo = valores.codigo_detraccion.trim();
+  const codigoValido = /^\d{3}$/.test(codigo);
+  const tasaIgv = useQuery({ ...consultasReferencia.tasaIgv(hoy), enabled: !usarCalculo });
+  const tasaDetraccion = useQuery({
+    ...consultasReferencia.tasaDetraccion(codigo, hoy),
+    enabled: !usarCalculo && codigoValido,
+  });
+  const parametros = useQuery({
+    ...consultasReferencia.parametros(),
+    enabled: !usarCalculo && codigoValido,
+  });
+  const moneda = valores.moneda;
+  const totales = usarCalculo
+    ? { valorVenta: calculo.valor_venta, igv: calculo.igv, total: calculo.total }
+    : estimarTotales(valorVentaEstimado(valores.conceptos), tasaIgv.data?.porcentaje);
+  const porcentajeIgv = usarCalculo ? calculo.tasa_igv : tasaIgv.data?.porcentaje;
+  const detraccion = usarCalculo
+    ? {
+        aplica: calculo.detraccion?.aplica ?? false,
+        codigo: calculo.detraccion?.codigo_bien_servicio ?? null,
+        porcentaje: calculo.detraccion?.porcentaje ?? null,
+        montoSoles: calculo.detraccion?.monto_soles ?? null,
+        neto: calculo.neto_pendiente,
+      }
+    : (() => {
+        const estimada = estimarDetraccion({
+          total: totales.total,
+          moneda,
+          tipoCambio: moneda === "USD" ? String(valores.tipo_cambio) : null,
+          sujeta: codigoValido,
+          porcentaje: tasaDetraccion.data?.porcentaje,
+          minimoSoles: parametros.data?.find((p) => p.codigo === "DETRACCION_MONTO_MINIMO")?.valor,
+        });
+        return estimada
+          ? {
+              aplica: estimada.aplica,
+              codigo: codigoValido ? codigo : null,
+              porcentaje: tasaDetraccion.data?.porcentaje ?? null,
+              montoSoles: estimada.montoSoles,
+              neto: estimada.neto,
+            }
+          : null;
+      })();
+  const cuotas = valores.cuotas.length;
+  const minimo = parametros.data?.find((p) => p.codigo === "DETRACCION_MONTO_MINIMO")?.valor;
+
+  return (
+    <ResumenComprobante
+      calculado={usarCalculo}
+      fechaCalculo={usarCalculo ? formatearFecha(calculo.fecha_referencia) : undefined}
+      soloLectura={soloLectura}
+      guardando={guardando}
+      textoGuardar={esNuevo ? "Guardar borrador" : "Guardar cambios"}
+      alCancelar={alCancelar}
+    >
+      <FilaResumen
+        etiqueta="Tipo de operación"
+        valor={tipoOperacion(detraccion ? detraccion.aplica : null)}
+      />
+      <FilaResumen
+        etiqueta="Moneda"
+        valor={
+          moneda === "USD"
+            ? `USD${Number(valores.tipo_cambio) > 0 ? ` · TC ${valores.tipo_cambio}` : ""}`
+            : "PEN"
+        }
+      />
+      <FilaResumen
+        etiqueta="Condición de pago"
+        valor={
+          valores.condicion_pago === "CREDITO"
+            ? `Crédito · ${cuotas} ${cuotas === 1 ? "cuota" : "cuotas"}`
+            : "Contado"
+        }
+      />
+      <Divider />
+      <FilaResumen
+        etiqueta="Op. gravadas (valor de venta)"
+        valor={formatearMoneda(totales.valorVenta, moneda)}
+      />
+      <FilaResumen
+        etiqueta={`IGV${porcentajeIgv ? ` (${Number(porcentajeIgv)} %)` : ""}`}
+        valor={formatearMoneda(totales.igv, moneda)}
+      />
+      <FilaResumen
+        etiqueta="Importe total"
+        valor={formatearMoneda(totales.total, moneda)}
+        destacado
+      />
+      {(codigoValido || detraccion?.aplica) && (
+        <RecuadroDetraccion>
+          {detraccion === null ? (
+            <Text size="xs" c="dimmed">
+              Se calcula al completar las líneas
+              {moneda === "USD" ? " y el tipo de cambio" : ""}.
+            </Text>
+          ) : detraccion.aplica ? (
+            <>
+              <FilaResumen
+                etiqueta="Código · tasa"
+                valor={`${detraccion.codigo ?? "—"} · ${detraccion.porcentaje ? `${Number(detraccion.porcentaje)} %` : "—"}`}
+              />
+              <FilaResumen
+                etiqueta="Monto (en soles)"
+                valor={formatearMoneda(detraccion.montoSoles, "PEN")}
+              />
+              <FilaResumen
+                etiqueta="Neto a cobrar"
+                valor={formatearMoneda(detraccion.neto, moneda)}
+                destacado
+              />
+            </>
+          ) : (
+            <Text size="xs" c="dimmed">
+              No aplica: el importe total no supera{" "}
+              {minimo ? formatearMoneda(minimo, "PEN") : "el monto mínimo"}.
+            </Text>
+          )}
+        </RecuadroDetraccion>
+      )}
+    </ResumenComprobante>
   );
 }
 
@@ -395,7 +784,10 @@ export function FormularioFactura({
   alGuardar: (borrador: BorradorSalida) => void;
 }) {
   const clienteConsultas = useQueryClient();
+  const navegar = useNavigate();
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const [dialogo, setDialogo] = useState<DialogoAlta>(null);
+  const preseleccionar = useRef(false);
   const formulario = useForm<ValoresFactura>({
     mode: "controlled",
     initialValues: valoresDeBorrador(borrador),
@@ -427,108 +819,151 @@ export function FormularioFactura({
   });
 
   return (
-    <form
-      onSubmit={formulario.onSubmit((valores) => {
-        setErrorGeneral(null);
-        guardar.mutate(valores);
-      })}
-      noValidate
-    >
-      <Stack gap="md">
-        {errorGeneral && (
-          <Alert color="red" role="alert">
-            {errorGeneral}
-          </Alert>
-        )}
-        <Seccion titulo="Cliente y proyecto">
-          <fieldset disabled={soloLectura} style={{ border: 0, padding: 0, margin: 0 }}>
-            <DatosComerciales
-              formulario={formulario}
-              tasaIgv={borrador?.calculo?.tasa_igv}
-              esCorreccion={Boolean(borrador?.correccion)}
-            />
-          </fieldset>
-        </Seccion>
-        <Seccion titulo="Condiciones">
-          <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} spacing="md">
-            <Select
-              label="Moneda"
-              data={MONEDAS}
-              allowDeselect={false}
-              disabled={soloLectura}
-              key={formulario.key("moneda")}
-              {...formulario.getInputProps("moneda")}
-            />
-            <CampoMonto
-              label="Tipo de cambio"
-              description="Solo en dólares (SBS del día)."
-              decimalScale={4}
-              fixedDecimalScale={false}
-              allowNegative={false}
-              disabled={soloLectura || v.moneda !== "USD"}
-              key={formulario.key("tipo_cambio")}
-              {...formulario.getInputProps("tipo_cambio")}
-            />
-            <Select
-              label="Condición de pago"
-              data={[
-                { value: "CREDITO", label: "Al crédito (con cuotas)" },
-                { value: "CONTADO", label: "Al contado" },
-              ]}
-              allowDeselect={false}
-              disabled={soloLectura}
-              key={formulario.key("condicion_pago")}
-              {...formulario.getInputProps("condicion_pago")}
-            />
-            <TextInput
-              label="Código de detracción"
-              description="022: otros servicios empresariales."
-              disabled={soloLectura}
-              key={formulario.key("codigo_detraccion")}
-              {...formulario.getInputProps("codigo_detraccion")}
-            />
-          </SimpleGrid>
-        </Seccion>
-        <Seccion titulo="Líneas">
-          <EditorLineas
-            formulario={formulario}
-            moneda={v.moneda}
-            entregableObligatorio
-            soloLectura={soloLectura}
-          />
-        </Seccion>
-        {v.condicion_pago === "CREDITO" && (
-          <Seccion titulo="Cuotas">
-            {v.cuotas.length === 0 && !soloLectura && (
-              <Text size="sm" c="dimmed" mb="sm">
-                Una factura al crédito debe llevar su cronograma de cuotas (SUNAT). Las cuotas suman
-                el total menos la detracción.
-              </Text>
-            )}
-            <EditorCuotas
-              formulario={formulario}
-              moneda={v.moneda}
-              netoEsperado={borrador?.calculo?.neto_pendiente}
+    <>
+      <form
+        onSubmit={formulario.onSubmit((valores) => {
+          setErrorGeneral(null);
+          guardar.mutate(valores);
+        })}
+        noValidate
+      >
+        <Grid gap="lg">
+          <Grid.Col span={{ base: 12, lg: 8 }}>
+            <Stack gap="md">
+              {errorGeneral && (
+                <Alert color="red" role="alert">
+                  {errorGeneral}
+                </Alert>
+              )}
+              <Seccion titulo="Cliente y proyecto">
+                <DatosComerciales
+                  formulario={formulario}
+                  tasaIgv={borrador?.calculo?.tasa_igv}
+                  esCorreccion={Boolean(borrador?.correccion)}
+                  soloLectura={soloLectura}
+                  preseleccionar={preseleccionar}
+                  setDialogo={setDialogo}
+                />
+              </Seccion>
+              <Seccion titulo="Condiciones">
+                <SimpleGrid
+                  cols={{ base: 1, sm: 2, md: v.moneda === "USD" ? 4 : 3 }}
+                  spacing="md"
+                  verticalSpacing="md"
+                >
+                  <Select
+                    label="Moneda"
+                    data={MONEDAS}
+                    allowDeselect={false}
+                    disabled={soloLectura}
+                    key={formulario.key("moneda")}
+                    {...formulario.getInputProps("moneda")}
+                  />
+                  {v.moneda === "USD" && (
+                    <CampoMonto
+                      label={
+                        <Etiqueta
+                          texto="Tipo de cambio (SBS)"
+                          ayuda="Tipo de cambio venta publicado por la SBS para la fecha de emisión."
+                        />
+                      }
+                      withAsterisk
+                      placeholder="0.0000"
+                      decimalScale={4}
+                      fixedDecimalScale={false}
+                      allowNegative={false}
+                      disabled={soloLectura}
+                      key={formulario.key("tipo_cambio")}
+                      {...formulario.getInputProps("tipo_cambio")}
+                    />
+                  )}
+                  <Select
+                    label="Condición de pago"
+                    data={[
+                      { value: "CREDITO", label: "Al crédito (con cuotas)" },
+                      { value: "CONTADO", label: "Al contado" },
+                    ]}
+                    allowDeselect={false}
+                    disabled={soloLectura}
+                    key={formulario.key("condicion_pago")}
+                    {...formulario.getInputProps("condicion_pago")}
+                  />
+                  <TextInput
+                    label={
+                      <Etiqueta
+                        texto="Código de detracción"
+                        ayuda="Bien o servicio sujeto al SPOT (anexo 3). 022: otros servicios empresariales. Déjelo vacío si no está sujeta."
+                      />
+                    }
+                    placeholder="022"
+                    maxLength={3}
+                    inputMode="numeric"
+                    classNames={{ input: "gm-numero" }}
+                    disabled={soloLectura}
+                    key={formulario.key("codigo_detraccion")}
+                    {...formulario.getInputProps("codigo_detraccion")}
+                  />
+                </SimpleGrid>
+              </Seccion>
+              <Seccion titulo="Líneas">
+                <EditorLineas
+                  formulario={formulario}
+                  moneda={v.moneda}
+                  entregableObligatorio
+                  soloLectura={soloLectura}
+                />
+              </Seccion>
+              {v.condicion_pago === "CREDITO" && (
+                <Seccion titulo="Cuotas">
+                  {v.cuotas.length === 0 && !soloLectura && (
+                    <Text size="sm" c="dimmed" mb="sm">
+                      Una factura al crédito debe llevar su cronograma de cuotas (SUNAT). Las cuotas
+                      suman el total menos la detracción.
+                    </Text>
+                  )}
+                  <EditorCuotas
+                    formulario={formulario}
+                    moneda={v.moneda}
+                    netoEsperado={borrador?.calculo?.neto_pendiente}
+                    soloLectura={soloLectura}
+                  />
+                </Seccion>
+              )}
+              <Seccion titulo="Observación">
+                <Textarea
+                  aria-label="Observación"
+                  placeholder="Texto adicional que se imprime en el comprobante (opcional)"
+                  autosize
+                  minRows={2}
+                  disabled={soloLectura}
+                  key={formulario.key("observacion")}
+                  {...formulario.getInputProps("observacion")}
+                />
+              </Seccion>
+            </Stack>
+          </Grid.Col>
+          <Grid.Col span={{ base: 12, lg: 4 }} className="gm-columna-resumen">
+            <ResumenFactura
+              valores={v}
+              calculo={borrador?.calculo}
+              modificado={formulario.isDirty()}
               soloLectura={soloLectura}
+              guardando={guardar.isPending}
+              esNuevo={borrador === undefined}
+              alCancelar={() => navegar("/borradores")}
             />
-          </Seccion>
-        )}
-        <Textarea
-          label="Observación"
-          autosize
-          minRows={2}
-          disabled={soloLectura}
-          key={formulario.key("observacion")}
-          {...formulario.getInputProps("observacion")}
-        />
-        {!soloLectura && (
-          <Group justify="flex-end">
-            <Button type="submit" loading={guardar.isPending}>
-              {borrador ? "Guardar cambios" : "Guardar borrador"}
-            </Button>
-          </Group>
-        )}
-      </Stack>
-    </form>
+          </Grid.Col>
+        </Grid>
+      </form>
+      <DialogosAlta
+        dialogo={dialogo}
+        idCliente={v.id_contratante ? Number(v.id_contratante) : null}
+        idProyecto={v.id_proyecto ? Number(v.id_proyecto) : null}
+        alCerrar={() => setDialogo(null)}
+        alRegistrarDireccion={() => {
+          preseleccionar.current = true;
+        }}
+      />
+    </>
   );
 }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { comparar, conIgv, decimalParaApi, multiplicar, restar, sumar } from "@/utilidades/decimal";
+import {
+  comparar,
+  conIgv,
+  decimalParaApi,
+  dividir,
+  multiplicar,
+  porcentajeDe,
+  restar,
+  sumar,
+} from "@/utilidades/decimal";
 
 describe("decimal exacto", () => {
   it("multiplica sin errores de punto flotante y redondea medio hacia arriba", () => {
@@ -44,5 +53,22 @@ describe("decimal exacto", () => {
     expect(comparar("9.99", "10")).toBe(-1);
     expect(comparar("10.01", "10")).toBe(1);
     expect(comparar("x", 1)).toBeNull();
+  });
+});
+
+describe("porcentajes y divisiones", () => {
+  it("calcula un porcentaje con redondeo ROUND_HALF_UP", () => {
+    expect(porcentajeDe("11800.00", "12.00", 0)).toBe("1416");
+    expect(porcentajeDe("5005.00", "10.00", 0)).toBe("501");
+    expect(porcentajeDe("10.00", "0.05")).toBe("0.01");
+    expect(porcentajeDe("x", "12")).toBeNull();
+  });
+
+  it("divide redondeando al céntimo y rechaza el divisor cero", () => {
+    expect(dividir("450", "3.7500")).toBe("120.00");
+    expect(dividir("1", "3")).toBe("0.33");
+    expect(dividir("2", "3")).toBe("0.67");
+    expect(dividir("-2", "3")).toBe("-0.67");
+    expect(dividir("1", "0")).toBeNull();
   });
 });
