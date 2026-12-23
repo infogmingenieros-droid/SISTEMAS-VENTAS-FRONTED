@@ -117,13 +117,83 @@
   padding-inline: 0;
 }
 
+/* Barra superior fija con vidrio: el contenido se intuye al desplazarse por debajo. */
 .encabezado {
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-sm);
   padding-inline: var(--mantine-spacing-md);
-  background-color: var(--mantine-color-body);
+  background-color: var(--gm-vidrio);
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
   border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.migas {
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+/* Acceso a la búsqueda rápida con aspecto de campo. */
+.buscador {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 240px;
+  height: 36px;
+  padding-inline: 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-body);
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.buscador:hover {
+  border-color: var(--mantine-color-verde-6);
+}
+
+.buscador:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.buscadorTexto {
+  flex: 1;
+  text-align: start;
+}
+
+@media (max-width: 75em) {
+  .buscador {
+    width: 180px;
+  }
+}
+
+/* Resultado de la búsqueda rápida o alerta: fila clicable con ícono. */
+.resultado {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-color-text);
+}
+
+.resultado > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.resultado:hover,
+.resultado[data-activo] {
+  background-color: var(--mantine-primary-color-light);
+}
+
+.resultado:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
 }
 
 .contenido {

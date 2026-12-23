@@ -31,9 +31,12 @@ export function esRucValido(numero: string): boolean {
 export function errorDocumento(tipo: string, numero: string): string | null {
   const limpio = numero.trim().toUpperCase();
   if (tipo === "6") {
+    if (!/^\d{11}$/.test(limpio)) {
+      return "El RUC debe tener 11 dígitos.";
+    }
     return esRucValido(limpio)
       ? null
-      : "RUC no válido: 11 dígitos, empieza en 10, 15, 16, 17 o 20 y con dígito verificador correcto.";
+      : "RUC no válido: debe empezar en 10, 15, 16, 17 o 20 y tener el dígito verificador correcto.";
   }
   if (tipo === "1") {
     return /^\d{8}$/.test(limpio) ? null : "El DNI debe tener 8 dígitos.";

@@ -525,8 +525,8 @@ export function PaginaConciliacion() {
     >
       {cuentas.data && bancarias.length === 0 ? (
         <Alert color="blue" title="Primero registre las cuentas de GM">
-          La conciliación necesita las cuentas bancarias del BCP y del BBVA (Maestros → Cuentas de
-          GM).
+          La conciliación necesita las cuentas bancarias del BCP y del BBVA (Organización → Cuentas
+          de GM).
         </Alert>
       ) : (
         <>

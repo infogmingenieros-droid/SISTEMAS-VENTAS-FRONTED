@@ -162,7 +162,7 @@ describe("Edición de proyectos", () => {
     const importe = within(dialogo).getByRole("textbox", { name: /^Importe total/ });
     await usuario.clear(importe);
     await usuario.type(importe, "125000");
-    await usuario.click(within(dialogo).getByRole("checkbox", { name: /Contrato vigente/ }));
+    await usuario.click(within(dialogo).getByRole("switch", { name: /Contrato vigente/ }));
     await usuario.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
     await waitFor(() => expect(cambios).toEqual([{ importe_total: "125000.00", activo: false }]));
 
@@ -229,8 +229,7 @@ describe("Edición de clientes", () => {
       ]),
     );
 
-    await usuario.click(screen.getByRole("button", { name: "Acciones de Jr. Puno 455, Cusco" }));
-    await usuario.click(await screen.findByRole("menuitem", { name: "Desactivar" }));
+    await usuario.click(screen.getByRole("button", { name: "Desactivar Jr. Puno 455, Cusco" }));
     await waitFor(() => expect(direcciones).toContainEqual({ activa: false }));
   });
 });

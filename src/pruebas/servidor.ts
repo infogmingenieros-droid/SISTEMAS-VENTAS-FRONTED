@@ -2,8 +2,23 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import type { PerfilUsuario } from "@/api/esquema";
 
+/**
+ * Resumen de detracciones sin pendientes: lo consulta la campana de alertas de la barra
+ * superior en cualquier vista. Las pruebas que necesiten otro lo declaran con `servidor.use`.
+ */
+export const resumenDetraccionesVacio = {
+  por_estado: [],
+  vencidas: 0,
+  monto_vencido: "0.00",
+  autodetracciones_requeridas: 0,
+  movimientos_por_estado: {},
+  registradas_sin_extracto: 0,
+};
+
 /** Backend simulado: cada prueba declara las respuestas que necesita. */
-export const servidor = setupServer();
+export const servidor = setupServer(
+  http.get("*/api/v1/detracciones/resumen", () => HttpResponse.json(resumenDetraccionesVacio)),
+);
 
 /** Cuerpo Problem Details (RFC 9457) igual al del backend. */
 export function problema(estado: number, codigo: string, detalle?: string) {

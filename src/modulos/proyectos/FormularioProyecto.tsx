@@ -1,5 +1,6 @@
-import { Alert, Button, Group, Stack, Textarea } from "@mantine/core";
+import { Alert, Button, Stack, Textarea } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
+import { IconSearch } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod/v4";
@@ -7,7 +8,9 @@ import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
 import type { ProyectoDetalle } from "@/api/esquema";
 import { SelectorCliente, SelectorLineaServicio, SelectorUbigeos } from "@/diseno/campos";
+import { Etiqueta } from "@/diseno/Etiqueta";
 import { cambiosDe, erroresPorCampo } from "@/diseno/formularios";
+import { PieDialogo } from "@/diseno/PieDialogo";
 import { consultasProyectos, nombreUbicacion } from "@/modulos/proyectos/consultas";
 
 interface ValoresProyecto {
@@ -125,12 +128,21 @@ export function FormularioProyecto({
           withAsterisk
           autosize
           minRows={2}
+          maxRows={5}
+          maxLength={500}
+          placeholder="Como figura en el contrato o en la orden de servicio"
+          data-autofocus
           key={formulario.key("nombre")}
           {...formulario.getInputProps("nombre")}
         />
         <SelectorLineaServicio
-          label="Línea de servicio"
-          description="Define la especialidad con la que se acredita la experiencia."
+          label={
+            <Etiqueta
+              texto="Línea de servicio"
+              ayuda="Especialidad con la que se acredita la experiencia del proyecto."
+            />
+          }
+          aria-label="Línea de servicio"
           clearable
           key={formulario.key("id_linea_servicio")}
           {...formulario.getInputProps("id_linea_servicio")}
@@ -145,7 +157,8 @@ export function FormularioProyecto({
         )}
         <SelectorUbigeos
           label="Ámbito del proyecto"
-          description="Departamentos, provincias o distritos donde se ejecuta."
+          placeholder="Buscar distrito, provincia o departamento"
+          leftSection={<IconSearch size={16} />}
           conocidos={
             proyecto?.ubicaciones.map((u) => ({
               value: u.codigo_ubigeo,
@@ -155,14 +168,14 @@ export function FormularioProyecto({
           key={formulario.key("ubicaciones")}
           {...formulario.getInputProps("ubicaciones")}
         />
-        <Group justify="flex-end" mt="sm">
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
             {proyecto ? "Guardar cambios" : "Registrar proyecto"}
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
   );

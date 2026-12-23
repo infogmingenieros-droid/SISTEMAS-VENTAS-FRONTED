@@ -188,7 +188,7 @@ export function FormularioDeposito({
         )}
         {cuentas.data?.length === 0 && (
           <Alert color="orange">
-            Registre primero las cuentas bancarias de GM (Maestros → Cuentas de GM).
+            Registre primero las cuentas bancarias de GM (Organización → Cuentas de GM).
           </Alert>
         )}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>

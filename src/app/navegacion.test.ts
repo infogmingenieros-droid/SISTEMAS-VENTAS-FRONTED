@@ -33,7 +33,7 @@ describe("Menú por rol", () => {
 
   it("no deja secciones vacías", () => {
     const secciones = menuPara(crearPermisos(PERMISOS_POR_ROL.PRACTICANTE ?? []));
-    expect(secciones.map((s) => s.titulo)).toEqual([null, "Maestros"]);
+    expect(secciones.map((s) => s.titulo)).toEqual([null, "Organización"]);
   });
 
   it("las rutas del menú son únicas", () => {

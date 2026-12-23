@@ -53,7 +53,7 @@ describe("Proyectos y contratos", () => {
     expect(
       await within(tabla).findByText("PAC del Corredor Vial Interoceánico Sur"),
     ).toBeInTheDocument();
-    expect(within(tabla).getByText("PAC")).toBeInTheDocument();
+    expect(within(tabla).getByText("Plan de Afectaciones y Compensaciones")).toBeInTheDocument();
     expect(within(tabla).getByText("Consorcio Vial Andino S.A.C.")).toBeInTheDocument();
   });
 
@@ -69,7 +69,8 @@ describe("Proyectos y contratos", () => {
     expect(screen.getByText("S/ 120,000.00")).toBeInTheDocument();
     expect(screen.getByText("S/ 100,000.00")).toBeInTheDocument();
     expect(screen.getByText("-S/ 20,000.00")).toBeInTheDocument();
-    expect(screen.getByText("Cusco".toUpperCase())).toBeInTheDocument();
+    expect(screen.getByText("Cusco")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Volver" })).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Abrir Contrato u orden de servicio firmada" }),
     ).toHaveAttribute("href", "https://drive.google.com/contrato");
@@ -89,9 +90,11 @@ describe("Proyectos y contratos", () => {
     const { usuario } = renderizarApp("/proyectos/8");
 
     await usuario.click(await screen.findByRole("button", { name: "Adenda" }));
-    expect(
-      await screen.findByText(/Adenda de CONTRATO N° 012-2026-MTC \(Contrato principal\)/),
-    ).toBeInTheDocument();
+    const resumen = within(await screen.findByRole("dialog")).getByRole("group", {
+      name: "Datos que no se modifican",
+    });
+    expect(resumen).toHaveTextContent("CONTRATO N° 012-2026-MTC (Contrato principal)");
+    expect(resumen).toHaveTextContent("S/ 100,000.00");
     await usuario.type(screen.getByLabelText(/Número del contrato/), "ADENDA N° 2");
     await usuario.type(screen.getByLabelText(/Variación del monto/), "-500");
     await usuario.click(screen.getByRole("button", { name: "Registrar" }));
@@ -129,7 +132,9 @@ describe("Proyectos y contratos", () => {
     await usuario.click(screen.getByRole("combobox", { name: /^Cliente/ }));
     await usuario.click(await screen.findByRole("option", { name: /Consorcio Vial Andino/ }));
     await usuario.type(screen.getByLabelText(/Número del contrato/), "OS-77");
-    await usuario.type(screen.getByLabelText("Consorcio"), "Consorcio GM-Andes");
+    expect(screen.queryByLabelText(/^Consorcio/)).not.toBeInTheDocument();
+    await usuario.click(screen.getByRole("switch", { name: "¿GM participa en consorcio?" }));
+    await usuario.type(screen.getByLabelText(/^Consorcio/), "Consorcio GM-Andes");
     await usuario.click(screen.getByRole("button", { name: "Registrar" }));
 
     expect(await screen.findByText(/Indique el consorcio y el porcentaje/)).toBeInTheDocument();
@@ -149,9 +154,10 @@ describe("Proyectos y contratos", () => {
     );
     const { usuario } = renderizarApp("/proyectos/8");
 
-    await usuario.click(await screen.findByRole("button", { name: "Documento" }));
+    await usuario.click(await screen.findByRole("button", { name: "Adjuntar enlace" }));
     await usuario.type(screen.getByLabelText("Enlace al documento"), "http://inseguro");
-    await usuario.click(screen.getByRole("button", { name: "Agregar documento" }));
+    expect(screen.getByText("Probar enlace").closest("a")).not.toHaveAttribute("href");
+    await usuario.click(screen.getByRole("button", { name: "Adjuntar documento" }));
     expect(await screen.findByText(/debe empezar con https/)).toBeInTheDocument();
 
     await usuario.clear(screen.getByLabelText("Enlace al documento"));
@@ -159,7 +165,11 @@ describe("Proyectos y contratos", () => {
       screen.getByLabelText("Enlace al documento"),
       "https://drive.google.com/acta",
     );
-    await usuario.click(screen.getByRole("button", { name: "Agregar documento" }));
+    expect(screen.getByRole("link", { name: "Probar enlace" })).toHaveAttribute(
+      "href",
+      "https://drive.google.com/acta",
+    );
+    await usuario.click(screen.getByRole("button", { name: "Adjuntar documento" }));
 
     await waitFor(() =>
       expect(enviado).toEqual({
@@ -253,7 +263,7 @@ describe("Proyectos y contratos", () => {
     await waitFor(() => expect(pedidos.at(-1)?.get("id_contrato")).toBe("30"));
     expect(screen.getByText(/Las notas de crédito no se vinculan a contratos/)).toBeInTheDocument();
 
-    await usuario.click(within(tabla).getByRole("button", { name: "Reasignar E001-325" }));
+    await usuario.click(within(tabla).getByRole("button", { name: "Datos internos de E001-325" }));
     const dialogo = await screen.findByRole("dialog", { name: "Datos internos de E001-325" });
     expect(
       await within(dialogo).findByText(
@@ -295,13 +305,10 @@ describe("Proyectos y contratos", () => {
     const dialogo = await screen.findByRole("dialog");
     await usuario.click(within(dialogo).getByRole("combobox", { name: /^Cliente/ }));
     await usuario.click(await screen.findByRole("option", { name: /Consorcio Vial Andino/ }));
-    await usuario.click(
-      within(dialogo).getByRole("button", { name: /Calcular el importe con IGV/ }),
-    );
-    await usuario.type(within(dialogo).getByLabelText("Monto sin IGV"), "11630.52");
+    await usuario.click(within(dialogo).getByRole("radio", { name: /Más IGV/ }));
+    expect(await within(dialogo).findByRole("radio", { name: "Más IGV (+18 %)" })).toBeChecked();
+    await usuario.type(within(dialogo).getByLabelText("Importe total (sin IGV)"), "11630.52");
     expect(await within(dialogo).findByText("S/ 13,724.01")).toBeInTheDocument();
-    await usuario.click(within(dialogo).getByRole("button", { name: "Usar este importe" }));
-    expect(within(dialogo).getByLabelText("Importe total (incluye IGV)")).toHaveValue("13,724.01");
     await usuario.click(within(dialogo).getByRole("button", { name: "Registrar" }));
 
     await waitFor(() =>

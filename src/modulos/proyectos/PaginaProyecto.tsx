@@ -23,13 +23,15 @@ import { SelectorCliente } from "@/diseno/campos";
 import { confirmar } from "@/diseno/confirmar";
 import { DatosDetalle } from "@/diseno/DatosDetalle";
 import { ErrorDeCarga } from "@/diseno/ErrorDeCarga";
+import { InsigniaLinea } from "@/diseno/lineas";
 import { notificarError, notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
+import { PieDialogo } from "@/diseno/PieDialogo";
 import {
   ComprobantesDelProyecto,
   type FiltroComprobantes,
 } from "@/modulos/proyectos/ComprobantesDelProyecto";
-import { consultasProyectos, nombreUbicacion } from "@/modulos/proyectos/consultas";
+import { agruparAmbito, consultasProyectos, TIPOS_CONTRATO } from "@/modulos/proyectos/consultas";
 import { FormularioContrato } from "@/modulos/proyectos/FormularioContrato";
 import { FormularioDocumento } from "@/modulos/proyectos/FormularioDocumento";
 import { FormularioProyecto } from "@/modulos/proyectos/FormularioProyecto";
@@ -42,6 +44,46 @@ type Dialogo =
   | { tipo: "cliente" }
   | { tipo: "contrato"; contrato?: ContratoSalida; principal?: ContratoSalida }
   | { tipo: "documento"; contrato: ContratoSalida; documento?: DocumentoContratoSalida };
+
+function TituloConInsignia({ titulo, insignia }: { titulo: string; insignia: string }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      {titulo}
+      <Badge component="span" variant="light" radius="sm">
+        {insignia}
+      </Badge>
+    </span>
+  );
+}
+
+function tituloDialogo(dialogo: Dialogo | null) {
+  switch (dialogo?.tipo) {
+    case "proyecto":
+      return "Editar proyecto";
+    case "cliente":
+      return "Asociar cliente";
+    case "documento":
+      return dialogo.documento ? "Editar documento" : "Adjuntar enlace";
+    case "contrato":
+      if (dialogo.contrato) {
+        return (
+          <TituloConInsignia
+            titulo={
+              dialogo.contrato.tipo_contrato === "PRINCIPAL" ? "Editar contrato" : "Editar adenda"
+            }
+            insignia={TIPOS_CONTRATO[dialogo.contrato.tipo_contrato]}
+          />
+        );
+      }
+      return dialogo.principal ? (
+        "Registrar adenda o modificatoria"
+      ) : (
+        <TituloConInsignia titulo="Registrar contrato" insignia={TIPOS_CONTRATO.PRINCIPAL} />
+      );
+    default:
+      return undefined;
+  }
+}
 
 function AsociarCliente({
   proyecto,
@@ -69,8 +111,8 @@ function AsociarCliente({
   });
   return (
     <Stack>
-      <SelectorCliente label="Cliente" value={cliente} onChange={setCliente} />
-      <Group justify="flex-end">
+      <SelectorCliente label="Cliente" value={cliente} onChange={setCliente} data-autofocus />
+      <PieDialogo>
         <Button variant="default" onClick={alTerminar}>
           Cancelar
         </Button>
@@ -81,7 +123,7 @@ function AsociarCliente({
         >
           Asociar
         </Button>
-      </Group>
+      </PieDialogo>
     </Stack>
   );
 }
@@ -159,7 +201,14 @@ export function PaginaProyecto() {
   return (
     <Pagina
       titulo={proyecto.nombre}
-      descripcion={proyecto.linea_servicio?.nombre ?? "Proyecto sin línea de servicio"}
+      volver="/proyectos"
+      descripcion={
+        proyecto.linea_servicio ? (
+          <InsigniaLinea linea={proyecto.linea_servicio} size="md" mt={4} />
+        ) : (
+          "Proyecto sin línea de servicio"
+        )
+      }
       acciones={
         puedeEditar && (
           <Button
@@ -173,24 +222,19 @@ export function PaginaProyecto() {
     >
       <Card>
         <DatosDetalle
-          columnas={2}
+          columnas={3}
           datos={[
             {
-              etiqueta: "Línea de servicio",
-              valor: proyecto.linea_servicio ? (
-                <Badge variant="light" radius="sm">
-                  {proyecto.linea_servicio.nombre}
-                </Badge>
-              ) : (
-                "Sin clasificar"
-              ),
-            },
-            {
               etiqueta: "Ámbito",
+              completo: true,
               valor:
-                proyecto.ubicaciones.length > 0
-                  ? proyecto.ubicaciones.map((u) => nombreUbicacion(u)).join(" · ")
-                  : null,
+                proyecto.ubicaciones.length > 0 ? (
+                  <Stack gap={2}>
+                    {agruparAmbito(proyecto.ubicaciones).map((linea) => (
+                      <span key={linea}>{linea}</span>
+                    ))}
+                  </Stack>
+                ) : null,
             },
           ]}
         />
@@ -202,21 +246,26 @@ export function PaginaProyecto() {
             Clientes
           </Title>
           {puedeEditar && (
-            <Button
-              size="xs"
-              variant="light"
-              leftSection={<IconPlus size={16} />}
-              onClick={() => setDialogo({ tipo: "cliente" })}
-            >
-              Asociar cliente
-            </Button>
+            <Tooltip label="Vincular otro cliente a este proyecto">
+              <Button
+                size="xs"
+                variant="light"
+                leftSection={<IconPlus size={16} />}
+                onClick={() => setDialogo({ tipo: "cliente" })}
+              >
+                Asociar cliente
+              </Button>
+            </Tooltip>
           )}
         </Group>
         <Stack gap="xs">
           {proyecto.clientes.map((cliente) => (
             <Group key={cliente.id_contratante} justify="space-between">
               <Anchor component={Link} to={`/clientes/${cliente.id_contratante}`} size="sm">
-                {cliente.nro_documento} · {cliente.nombre_empresa}
+                {cliente.nombre_empresa}{" "}
+                <Text span size="sm" c="dimmed" className="gm-numero">
+                  · {cliente.nro_documento}
+                </Text>
               </Anchor>
               {puedeEditar && proyecto.clientes.length > 1 && (
                 <Tooltip label="Quitar del proyecto">
@@ -288,22 +337,8 @@ export function PaginaProyecto() {
       <Modal
         opened={dialogo !== null}
         onClose={cerrar}
-        size="lg"
-        title={
-          dialogo?.tipo === "proyecto"
-            ? "Editar proyecto"
-            : dialogo?.tipo === "cliente"
-              ? "Asociar cliente"
-              : dialogo?.tipo === "documento"
-                ? dialogo.documento
-                  ? "Editar documento"
-                  : "Agregar documento"
-                : dialogo?.tipo === "contrato" && dialogo.contrato
-                  ? "Editar contrato"
-                  : dialogo?.tipo === "contrato" && dialogo.principal
-                    ? "Registrar adenda o modificatoria"
-                    : "Registrar contrato"
-        }
+        size={dialogo?.tipo === "contrato" ? "xl" : "lg"}
+        title={tituloDialogo(dialogo)}
       >
         {dialogo?.tipo === "proyecto" && (
           <FormularioProyecto

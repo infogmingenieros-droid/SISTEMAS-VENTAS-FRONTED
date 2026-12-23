@@ -1,16 +1,16 @@
 import {
   Alert,
   Button,
-  Divider,
   Group,
   List,
   Modal,
+  Paper,
   Select,
   Stack,
   Text,
   Textarea,
 } from "@mantine/core";
-import { IconLock } from "@tabler/icons-react";
+import { IconAlertTriangle, IconLock } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, resultado } from "@/api/cliente";
@@ -18,6 +18,7 @@ import { mensajeDeError } from "@/api/errores";
 import type { ComprobanteDetalle } from "@/api/esquema";
 import { cambiosDe, textoOpcional } from "@/diseno/formularios";
 import { notificarExito } from "@/diseno/notificaciones";
+import { PieDialogo } from "@/diseno/PieDialogo";
 import { aplanarContratos } from "@/modulos/facturacion/FormularioFactura";
 import { consultasProyectos, nombreContrato } from "@/modulos/proyectos/consultas";
 
@@ -185,7 +186,37 @@ export function DialogoDatosInternos({
         value={valores.observacion}
         onChange={(e) => setValores({ ...valores, observacion: e.currentTarget.value })}
       />
-      <Group justify="flex-end">
+      <Paper
+        withBorder
+        p="sm"
+        radius="md"
+        bg="var(--mantine-color-yellow-light)"
+        style={{ borderColor: "var(--mantine-color-yellow-light-hover)" }}
+      >
+        <Group justify="space-between" gap="sm" wrap="wrap">
+          <Group gap="xs" wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 220 }}>
+            <IconAlertTriangle
+              size={18}
+              color="var(--mantine-color-yellow-light-color)"
+              style={{ flexShrink: 0, marginTop: 2 }}
+              aria-hidden
+            />
+            <Text size="sm">
+              ¿El importe, el cliente, la fecha o las líneas no coinciden con lo emitido en SUNAT?
+            </Text>
+          </Group>
+          {puedeCorregir ? (
+            <Button variant="default" size="xs" onClick={alCorregir}>
+              Corregir el registro
+            </Button>
+          ) : (
+            <Text size="sm" fw={600}>
+              Pida a Contabilidad que corrija el registro.
+            </Text>
+          )}
+        </Group>
+      </Paper>
+      <PieDialogo>
         <Button variant="default" onClick={alCerrar}>
           Cancelar
         </Button>
@@ -196,20 +227,7 @@ export function DialogoDatosInternos({
         >
           Guardar cambios
         </Button>
-      </Group>
-      <Divider />
-      <Group justify="space-between" gap="xs">
-        <Text size="sm" c="dimmed" maw={360}>
-          ¿El importe, el cliente, la fecha o las líneas no coinciden con lo emitido en SUNAT?
-        </Text>
-        {puedeCorregir ? (
-          <Button variant="light" onClick={alCorregir}>
-            Corregir el registro
-          </Button>
-        ) : (
-          <Text size="sm">Pida a Contabilidad que corrija el registro.</Text>
-        )}
-      </Group>
+      </PieDialogo>
     </Stack>
   );
 }

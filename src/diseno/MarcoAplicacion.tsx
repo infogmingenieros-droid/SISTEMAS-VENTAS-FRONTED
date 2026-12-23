@@ -1,8 +1,11 @@
 import {
   ActionIcon,
+  Anchor,
   AppShell,
   Box,
+  Breadcrumbs,
   Burger,
+  Button,
   Group,
   ScrollArea,
   Text,
@@ -13,18 +16,22 @@ import {
 } from "@mantine/core";
 import { useDisclosure, useLocalStorage, useMediaQuery } from "@mantine/hooks";
 import {
+  IconArrowLeft,
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconMoon,
   IconSun,
 } from "@tabler/icons-react";
 import { Fragment, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { type ItemMenu, itemDeRuta, menuPara } from "@/app/navegacion";
 import isotipo from "@/assets/marca/isotipo-gm-blanco.png";
 import logoBlanco from "@/assets/marca/logo-gm-blanco.png";
+import { BotonAlertas } from "@/diseno/BotonAlertas";
+import { BuscadorGlobal } from "@/diseno/BuscadorGlobal";
 import clases from "@/diseno/MarcoAplicacion.module.css";
 import { MenuUsuario } from "@/diseno/MenuUsuario";
+import { ProveedorMigas, useRegistroAbierto } from "@/diseno/migas";
 import { usePermisos } from "@/sesion/permisos";
 
 const ANCHO_MENU = 272;
@@ -76,10 +83,75 @@ function BotonTema() {
 }
 
 /**
+ * Migas de la vista actual (sección › opción › registro) y, en las vistas de detalle, el botón
+ * «Volver»: regresa a la vista anterior o, si se entró directo, al listado.
+ */
+function Migas({ seccion, actual }: { seccion?: string | null; actual?: ItemMenu }) {
+  const registro = useRegistroAbierto();
+  const navegar = useNavigate();
+  const { key } = useLocation();
+  if (!actual) {
+    return null;
+  }
+  return (
+    <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
+      {registro && (
+        <Button
+          variant="subtle"
+          color="gray"
+          size="compact-sm"
+          leftSection={<IconArrowLeft size={16} />}
+          onClick={() => (key === "default" ? navegar(registro.volver) : navegar(-1))}
+          style={{ flexShrink: 0 }}
+        >
+          Volver
+        </Button>
+      )}
+      <Breadcrumbs
+        component="nav"
+        aria-label="Ruta de navegación"
+        separator="›"
+        separatorMargin={6}
+        className={clases.migas}
+      >
+        {seccion && (
+          <Text size="sm" c="dimmed" visibleFrom="md">
+            {seccion}
+          </Text>
+        )}
+        {registro ? (
+          <Anchor component={Link} to={registro.volver} size="sm" c="dimmed">
+            {actual.etiqueta}
+          </Anchor>
+        ) : (
+          <Text size="sm" fw={600} aria-current="page">
+            {actual.etiqueta}
+          </Text>
+        )}
+        {registro && (
+          <Text size="sm" fw={600} truncate aria-current="page" title={registro.nombre}>
+            {registro.nombre}
+          </Text>
+        )}
+      </Breadcrumbs>
+    </Group>
+  );
+}
+
+/**
  * Marco de la aplicación: menú lateral colapsable (solo con las opciones que permite el rol),
- * encabezado con el usuario y área de contenido.
+ * barra superior fija translúcida (migas, búsqueda rápida, alertas, tema y usuario) y área de
+ * contenido.
  */
 export function MarcoAplicacion({ children }: { children: ReactNode }) {
+  return (
+    <ProveedorMigas>
+      <Marco>{children}</Marco>
+    </ProveedorMigas>
+  );
+}
+
+function Marco({ children }: { children: ReactNode }) {
   const [movilAbierto, { toggle: alternarMovil, close: cerrarMovil }] = useDisclosure(false);
   const [preferenciaColapsado, setPreferenciaColapsado] = useLocalStorage({
     key: "gm-ventas:menu-colapsado",
@@ -113,16 +185,11 @@ export function MarcoAplicacion({ children }: { children: ReactNode }) {
           aria-label="Abrir menú"
         />
         <Box style={{ flex: 1, minWidth: 0 }}>
-          {actual && (
-            <Text size="sm" c="dimmed" truncate>
-              {seccionActual ? `${seccionActual} › ` : ""}
-              <Text span fw={600} c="var(--mantine-color-text)">
-                {actual.etiqueta}
-              </Text>
-            </Text>
-          )}
+          <Migas seccion={seccionActual} actual={actual} />
         </Box>
         <Group gap="sm" wrap="nowrap">
+          <BuscadorGlobal />
+          <BotonAlertas />
           <BotonTema />
           <MenuUsuario />
         </Group>

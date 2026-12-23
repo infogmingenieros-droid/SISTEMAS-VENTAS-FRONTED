@@ -7,10 +7,18 @@ import { useSearchParams } from "react-router";
 /** Registros por página en los listados (el backend admite hasta 100). */
 export const TAMANO_PAGINA = 20;
 
+/** Opciones del selector de filas por página. */
+export const TAMANOS_PAGINA = [20, 50, 100] as const;
+
+function limiteValido(valor: string | null): number {
+  const limite = Number(valor);
+  return (TAMANOS_PAGINA as readonly number[]).includes(limite) ? limite : TAMANO_PAGINA;
+}
+
 /**
- * Filtros de un listado guardados en la dirección (?texto=…&pagina=…): se pueden compartir,
- * sobreviven a la recarga y el botón «atrás» del navegador los respeta. Cambiar un filtro
- * vuelve a la primera página.
+ * Filtros de un listado guardados en la dirección (?texto=…&pagina=…&por_pagina=…): se pueden
+ * compartir, sobreviven a la recarga y el botón «atrás» del navegador los respeta. Cambiar un
+ * filtro (o las filas por página) vuelve a la primera página.
  */
 export function useFiltrosUrl<const C extends string>(claves: readonly C[]) {
   const [parametros, setParametros] = useSearchParams();
@@ -19,9 +27,10 @@ export function useFiltrosUrl<const C extends string>(claves: readonly C[]) {
     string
   >;
   const pagina = Math.max(1, Number(parametros.get("pagina")) || 1);
+  const limite = limiteValido(parametros.get("por_pagina"));
 
   const cambiar = useCallback(
-    (cambios: Partial<Record<C | "pagina", string | number | null | undefined>>) => {
+    (cambios: Partial<Record<C | "pagina" | "por_pagina", string | number | null | undefined>>) => {
       setParametros(
         (previos) => {
           const nuevos = new URLSearchParams(previos);
@@ -30,7 +39,8 @@ export function useFiltrosUrl<const C extends string>(claves: readonly C[]) {
               valor === null ||
               valor === undefined ||
               valor === "" ||
-              (clave === "pagina" && valor === 1)
+              (clave === "pagina" && valor === 1) ||
+              (clave === "por_pagina" && valor === TAMANO_PAGINA)
             ) {
               nuevos.delete(clave);
             } else {
@@ -51,12 +61,15 @@ export function useFiltrosUrl<const C extends string>(claves: readonly C[]) {
   return {
     filtros,
     pagina,
-    desplazamiento: (pagina - 1) * TAMANO_PAGINA,
+    limite,
+    desplazamiento: (pagina - 1) * limite,
     cambiar,
     irADesplazamiento: (desplazamiento: number) =>
-      cambiar({ pagina: Math.floor(desplazamiento / TAMANO_PAGINA) + 1 } as Partial<
-        Record<C | "pagina", number>
+      cambiar({ pagina: Math.floor(desplazamiento / limite) + 1 } as Partial<
+        Record<C | "pagina" | "por_pagina", number>
       >),
+    cambiarLimite: (nuevo: number) =>
+      cambiar({ por_pagina: nuevo } as Partial<Record<C | "pagina" | "por_pagina", number>>),
   };
 }
 

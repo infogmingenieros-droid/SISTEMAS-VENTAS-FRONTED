@@ -1,15 +1,16 @@
 import {
   Alert,
   Button,
-  Checkbox,
   Group,
   Select,
   SimpleGrid,
   Stack,
+  Switch,
   Textarea,
   TextInput,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
+import { IconExternalLink } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod/v4";
@@ -18,7 +19,15 @@ import { mensajeDeError } from "@/api/errores";
 import type { DocumentoContratoSalida } from "@/api/esquema";
 import { CampoFecha } from "@/diseno/campos";
 import { cambiosDe, erroresPorCampo, textoOpcional } from "@/diseno/formularios";
-import { consultasProyectos, TIPOS_DOCUMENTO_CONTRATO } from "@/modulos/proyectos/consultas";
+import { PieDialogo } from "@/diseno/PieDialogo";
+import { TarjetaResumen } from "@/diseno/TarjetaResumen";
+import {
+  consultasProyectos,
+  nombreTipoDocumentoContrato,
+  TIPOS_DOCUMENTO_CONTRATO,
+} from "@/modulos/proyectos/consultas";
+
+const ENLACE_SEGURO = /^https:\/\/\S+$/;
 
 type TipoDocumentoContrato = (typeof TIPOS_DOCUMENTO_CONTRATO)[number]["value"];
 
@@ -40,8 +49,8 @@ const esquema = z
       .string()
       .trim()
       .max(1000, { error: "Máximo 1000 caracteres." })
-      .refine((enlace) => enlace === "" || /^https:\/\/\S+$/.test(enlace), {
-        error: "El enlace debe empezar con https:// (por ejemplo, el de Google Drive).",
+      .refine((enlace) => enlace === "" || ENLACE_SEGURO.test(enlace), {
+        error: "El enlace debe empezar con https://.",
       }),
     observacion: z.string().max(500, { error: "Máximo 500 caracteres." }),
     activo: z.boolean(),
@@ -82,7 +91,7 @@ export function FormularioDocumento({
     activo: documento?.activo ?? true,
   };
   const formulario = useForm<ValoresDocumento>({
-    mode: "uncontrolled",
+    mode: "controlled",
     initialValues: iniciales,
     validate: schemaResolver(esquema, { sync: true }),
   });
@@ -151,54 +160,80 @@ export function FormularioDocumento({
             {errorGeneral}
           </Alert>
         )}
-        <Select
-          label="Tipo de documento"
-          data={TIPOS_DOCUMENTO_CONTRATO.map((t) => ({ value: t.value, label: t.label }))}
-          allowDeselect={false}
-          disabled={documento !== undefined}
-          key={formulario.key("tipo_documento")}
-          {...formulario.getInputProps("tipo_documento")}
-        />
+        {documento ? (
+          <TarjetaResumen
+            columnas={1}
+            datos={[
+              {
+                etiqueta: "Tipo de documento",
+                valor: nombreTipoDocumentoContrato(documento.tipo_documento),
+              },
+            ]}
+          />
+        ) : (
+          <Select
+            label="Tipo de documento"
+            data={TIPOS_DOCUMENTO_CONTRATO.map((t) => ({ value: t.value, label: t.label }))}
+            allowDeselect={false}
+            {...formulario.getInputProps("tipo_documento")}
+          />
+        )}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <TextInput
             label="Número"
-            key={formulario.key("numero_documento")}
+            placeholder="012-2026"
+            maxLength={150}
             {...formulario.getInputProps("numero_documento")}
           />
-          <CampoFecha
-            label="Fecha"
-            key={formulario.key("fecha_documento")}
-            {...formulario.getInputProps("fecha_documento")}
-          />
+          <CampoFecha label="Fecha" {...formulario.getInputProps("fecha_documento")} />
         </SimpleGrid>
-        <TextInput
-          label="Enlace al documento"
-          placeholder="https://drive.google.com/…"
-          key={formulario.key("hipervinculo")}
-          {...formulario.getInputProps("hipervinculo")}
-        />
+        <Group gap="xs" align="flex-start" wrap="nowrap">
+          <TextInput
+            label="Enlace al documento"
+            placeholder="https://drive.google.com/…"
+            inputMode="url"
+            style={{ flex: 1, minWidth: 0 }}
+            {...formulario.getInputProps("hipervinculo")}
+          />
+          <Button
+            component="a"
+            href={
+              ENLACE_SEGURO.test(formulario.getValues().hipervinculo.trim())
+                ? formulario.getValues().hipervinculo.trim()
+                : undefined
+            }
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="default"
+            mt={25}
+            leftSection={<IconExternalLink size={16} />}
+            disabled={!ENLACE_SEGURO.test(formulario.getValues().hipervinculo.trim())}
+            style={{ flexShrink: 0 }}
+          >
+            Probar enlace
+          </Button>
+        </Group>
         <Textarea
           label="Observación"
           autosize
           minRows={1}
-          key={formulario.key("observacion")}
+          maxRows={4}
           {...formulario.getInputProps("observacion")}
         />
         {documento && (
-          <Checkbox
+          <Switch
             label="Documento vigente"
-            key={formulario.key("activo")}
             {...formulario.getInputProps("activo", { type: "checkbox" })}
           />
         )}
-        <Group justify="flex-end" mt="sm">
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
-            {documento ? "Guardar cambios" : "Agregar documento"}
+            {documento ? "Guardar cambios" : "Adjuntar documento"}
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
   );

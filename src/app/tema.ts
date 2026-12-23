@@ -98,14 +98,49 @@ export const tema = createTheme({
   autoContrast: true,
   components: {
     Button: { defaultProps: { fw: 600 } },
-    Card: { defaultProps: { withBorder: true, radius: "md", padding: "lg" } },
+    Badge: { defaultProps: { tt: "none", fw: 600 } },
+    Card: { defaultProps: { withBorder: true, radius: "md", padding: "lg", shadow: "xs" } },
     Paper: { defaultProps: { radius: "md" } },
-    Tooltip: { defaultProps: { withArrow: true, openDelay: 300 } },
+    Tooltip: { defaultProps: { withArrow: true, openDelay: 300, multiline: true, maw: 300 } },
     Notification: { defaultProps: { radius: "md" } },
+    // Diálogos: a 5vh del borde (alto máximo 90vh) con cabecera fija y fondo translúcido.
+    Modal: {
+      defaultProps: {
+        yOffset: "5vh",
+        radius: "lg",
+        overlayProps: { backgroundOpacity: 0.4, blur: 3 },
+      },
+    },
+    Drawer: { defaultProps: { overlayProps: { backgroundOpacity: 0.4, blur: 3 } } },
   },
 });
 
-/** Variables propias para el menú lateral (siempre oscuro, como el encabezado del sitio de GM). */
+/**
+ * Texto de las variantes «light» (insignias, alertas, botones claros) en modo claro: los tonos
+ * por defecto de Mantine quedan por debajo de 4.5:1 sobre su propio fondo; estos lo superan
+ * (WCAG 2.2 AA, 1.4.3).
+ */
+const TEXTO_LIGERO_LEGIBLE: Record<string, string> = {
+  gray: "#495057",
+  red: "#c92a2a",
+  pink: "#a61e4d",
+  grape: "#862e9c",
+  violet: "#5f3dc4",
+  indigo: "#364fc7",
+  blue: "#1864ab",
+  cyan: "#0b7285",
+  teal: "#087f5b",
+  green: "#237032",
+  lime: "#4a7a0a",
+  yellow: "#8a5300",
+  orange: "#b2400b",
+};
+
+/**
+ * Variables propias: menú lateral (siempre oscuro, como el encabezado del sitio de GM), lienzo
+ * de las páginas, superficies suaves (resúmenes de solo lectura, encabezados de tabla) y el
+ * vidrio de la barra superior y los menús desplegables.
+ */
 export const variablesCss: CSSVariablesResolver = () => ({
   variables: {
     "--gm-color-hoja": COLORES_MARCA.hoja,
@@ -113,9 +148,20 @@ export const variablesCss: CSSVariablesResolver = () => ({
   // Series de los gráficos: verde GM y azul, validadas para daltonismo (ΔE CVD ≥ 18) y
   // contraste ≥ 3:1 sobre la tarjeta de cada modo (blanco / #1C2837).
   light: {
+    ...Object.fromEntries(
+      Object.entries(TEXTO_LIGERO_LEGIBLE).map(([color, valor]) => [
+        `--mantine-color-${color}-light-color`,
+        valor,
+      ]),
+    ),
+    // Texto atenuado y marcadores de posición con contraste ≥ 4.5:1 sobre blanco y el lienzo.
+    "--mantine-color-dimmed": "#5B6676",
+    "--mantine-color-placeholder": "#6B7480",
     "--gm-lateral-fondo": COLORES_MARCA.marino,
     "--gm-lateral-borde": "rgba(255, 255, 255, 0.08)",
-    "--gm-pagina-fondo": "#F4F6F8",
+    "--gm-pagina-fondo": "#F8FAFC",
+    "--gm-superficie-suave": "#F1F5F9",
+    "--gm-vidrio": "rgba(255, 255, 255, 0.78)",
     "--gm-serie-1": "#007F60",
     "--gm-serie-2": "#2A78D6",
   },
@@ -123,6 +169,8 @@ export const variablesCss: CSSVariablesResolver = () => ({
     "--gm-lateral-fondo": "#151F2B",
     "--gm-lateral-borde": "rgba(255, 255, 255, 0.06)",
     "--gm-pagina-fondo": "#18222F",
+    "--gm-superficie-suave": "#202C3B",
+    "--gm-vidrio": "rgba(28, 40, 55, 0.78)",
     "--gm-serie-1": "#1F9E78",
     "--gm-serie-2": "#3987E5",
   },
