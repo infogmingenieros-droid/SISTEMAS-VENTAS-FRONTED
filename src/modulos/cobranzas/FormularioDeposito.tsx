@@ -12,6 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
+import { IconExternalLink } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod/v4";
@@ -20,6 +21,7 @@ import { mensajeDeError } from "@/api/errores";
 import type { DepositoDetalle } from "@/api/esquema";
 import { CampoFecha, CampoMonto, SelectorCliente } from "@/diseno/campos";
 import { cambiosDe, erroresPorCampo, textoOpcional } from "@/diseno/formularios";
+import { PieDialogo } from "@/diseno/PieDialogo";
 import { CANALES } from "@/modulos/cobranzas/consultas";
 import {
   type AplicacionEditable,
@@ -118,6 +120,8 @@ export function FormularioDeposito({
   const v = formulario.getValues();
   const cuenta = cuentas.data?.find((c) => String(c.id_cuenta_empresa) === v.id_cuenta_empresa);
   const moneda = cuenta?.moneda ?? deposito?.moneda ?? "PEN";
+  const enlace = v.hipervinculo_voucher.trim();
+  const enlaceValido = /^https:\/\/\S+$/.test(enlace);
 
   const guardar = useMutation({
     mutationFn: (valores: ValoresDeposito) => {
@@ -195,10 +199,14 @@ export function FormularioDeposito({
           <Select
             label="Cuenta de GM"
             withAsterisk
-            data={(cuentas.data ?? []).map((c) => ({
-              value: String(c.id_cuenta_empresa),
-              label: `${c.banco} · ${c.moneda} · ${c.numero_cuenta}`,
-            }))}
+            placeholder="Elija la cuenta donde se abonó"
+            nothingFoundMessage="No hay cuentas activas"
+            data={(cuentas.data ?? [])
+              .filter((c) => c.activa || c.id_cuenta_empresa === deposito?.id_cuenta_empresa)
+              .map((c) => ({
+                value: String(c.id_cuenta_empresa),
+                label: `${c.banco} · ${c.moneda === "USD" ? "Dólares" : "Soles"} · ${c.numero_cuenta}${c.tipo_cuenta === "DETRACCIONES" ? " (detracciones)" : ""}`,
+              }))}
             key={formulario.key("id_cuenta_empresa")}
             {...formulario.getInputProps("id_cuenta_empresa")}
           />
@@ -231,22 +239,40 @@ export function FormularioDeposito({
             key={formulario.key("canal")}
             {...formulario.getInputProps("canal")}
           />
+          {/* Sin descripción debajo de la etiqueta: queda alineado con «Canal». */}
           <TextInput
             label="Depositado por"
             withAsterisk={v.canal === "EFECTIVO"}
-            description={
-              v.canal === "EFECTIVO" ? "Persona de GM que llevó el efectivo al banco." : "Opcional."
+            placeholder={
+              v.canal === "EFECTIVO"
+                ? "Persona de GM que llevó el efectivo"
+                : "Nombre de quien hizo el depósito"
             }
             key={formulario.key("depositado_por")}
             {...formulario.getInputProps("depositado_por")}
           />
         </SimpleGrid>
-        <TextInput
-          label="Enlace al voucher"
-          placeholder="https://…"
-          key={formulario.key("hipervinculo_voucher")}
-          {...formulario.getInputProps("hipervinculo_voucher")}
-        />
+        <Group gap="sm" align="flex-start" wrap="nowrap">
+          <TextInput
+            label="Enlace al voucher"
+            placeholder="https://…"
+            style={{ flex: 1 }}
+            key={formulario.key("hipervinculo_voucher")}
+            {...formulario.getInputProps("hipervinculo_voucher")}
+          />
+          <Button
+            component="a"
+            href={enlaceValido ? enlace : undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="default"
+            leftSection={<IconExternalLink size={16} />}
+            disabled={!enlaceValido}
+            mt={25}
+          >
+            Probar enlace
+          </Button>
+        </Group>
         <Textarea
           label="Observación"
           autosize
@@ -280,14 +306,14 @@ export function FormularioDeposito({
             />
           </Card>
         )}
-        <Group justify="flex-end">
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
             {deposito ? "Guardar cambios" : "Registrar depósito"}
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
   );

@@ -599,6 +599,25 @@ describe("Notas de crédito y comprobantes", () => {
     await usuario.type(screen.getByRole("textbox", { name: "Número" }), "325");
     await waitFor(() => expect(numeros).toContain("325"));
   });
+
+  it("filtra por año desde el tablero y el filtro se puede quitar", async () => {
+    const rangos: string[] = [];
+    servidor.use(
+      http.get("*/api/v1/comprobantes", ({ request }) => {
+        const url = new URL(request.url);
+        rangos.push(`${url.searchParams.get("desde")}..${url.searchParams.get("hasta")}`);
+        return HttpResponse.json(pagina([comprobante()]));
+      }),
+      ...manejadoresSesion(perfilDe("VENTAS")),
+    );
+    const { usuario } = renderizarApp("/comprobantes?anio=2025");
+
+    expect(await screen.findByText("Año 2025")).toBeInTheDocument();
+    await waitFor(() => expect(rangos).toContain("2025-01-01..2025-12-31"));
+    await usuario.click(screen.getByRole("button", { name: "Quitar el filtro del año 2025" }));
+    await waitFor(() => expect(rangos.at(-1)).toBe("null..null"));
+    expect(screen.queryByText("Año 2025")).not.toBeInTheDocument();
+  });
 });
 
 describe("Comprobantes según la especificación", () => {

@@ -1,5 +1,6 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api, resultado } from "@/api/cliente";
+import type { CobranzaSalida } from "@/api/esquema";
 import { TAMANO_PAGINA } from "@/diseno/filtros";
 import type { CampoImportacion } from "@/diseno/importador/Importador";
 
@@ -95,6 +96,41 @@ export const consultasCobranzas = {
         ),
       placeholderData: keepPreviousData,
     }),
+  /**
+   * TODAS las facturas con saldo (≠ 0) de los filtros dados, en páginas de 100: la cartera viva
+   * es acotada y así los indicadores, la tolerancia y los contadores se calculan sobre el total
+   * (el backend no filtra por tolerancia).
+   */
+  facturasConSaldo: (f: { idCliente?: number; desde?: string; hasta?: string }) =>
+    queryOptions({
+      queryKey: ["cobranzas", "facturas", "con-saldo", f],
+      queryFn: async ({ signal }) => {
+        const filas: CobranzaSalida[] = [];
+        for (let pagina = 0; pagina < 50; pagina++) {
+          const lote = await resultado(
+            api.GET("/api/v1/cobranzas/facturas", {
+              params: {
+                query: {
+                  id_contratante: f.idCliente,
+                  con_saldo: true,
+                  desde: f.desde || undefined,
+                  hasta: f.hasta || undefined,
+                  limite: 100,
+                  desplazamiento: filas.length,
+                },
+              },
+              signal,
+            }),
+          );
+          filas.push(...lote.items);
+          if (lote.items.length === 0 || filas.length >= lote.total) {
+            break;
+          }
+        }
+        return filas;
+      },
+      placeholderData: keepPreviousData,
+    }),
   factura: (id: number) =>
     queryOptions({
       queryKey: ["cobranzas", "factura", id],
@@ -157,6 +193,7 @@ export const consultasCobranzas = {
     idCliente?: number;
     idComprobante?: number;
     desplazamiento: number;
+    limite?: number;
   }) =>
     queryOptions({
       queryKey: ["cobranzas", "ajustes", f],
@@ -169,7 +206,7 @@ export const consultasCobranzas = {
                 tipo: (f.tipo || undefined) as never,
                 id_contratante: f.idCliente,
                 id_comprobante: f.idComprobante,
-                limite: TAMANO_PAGINA,
+                limite: f.limite ?? TAMANO_PAGINA,
                 desplazamiento: f.desplazamiento,
               },
             },
@@ -184,6 +221,7 @@ export const consultasCobranzas = {
     desde?: string;
     hasta?: string;
     desplazamiento: number;
+    limite?: number;
   }) =>
     queryOptions({
       queryKey: ["cobranzas", "movimientos", f],
@@ -196,7 +234,7 @@ export const consultasCobranzas = {
                 estado: f.estado,
                 desde: f.desde || undefined,
                 hasta: f.hasta || undefined,
-                limite: TAMANO_PAGINA,
+                limite: f.limite ?? TAMANO_PAGINA,
                 desplazamiento: f.desplazamiento,
               },
             },

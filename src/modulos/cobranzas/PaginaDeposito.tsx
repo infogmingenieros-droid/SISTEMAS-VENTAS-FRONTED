@@ -1,5 +1,4 @@
 import {
-  ActionIcon,
   Alert,
   Anchor,
   Badge,
@@ -138,7 +137,9 @@ export function PaginaDeposito() {
   return (
     <Pagina
       titulo={`Depósito de ${formatearMoneda(d.monto, d.moneda)}`}
-      descripcion={`${d.banco} · operación ${d.numero_operacion ?? "—"} · abonado el ${formatearFecha(d.fecha_abono)}`}
+      miga={`Depósito #${d.id_deposito}`}
+      volver="/cobranzas/depositos"
+      descripcion={`${d.banco} · ${d.numero_operacion ? `operación ${d.numero_operacion}` : "sin n.º de operación"} · abonado el ${formatearFecha(d.fecha_abono)}`}
       acciones={
         registra &&
         vigente && (
@@ -184,7 +185,8 @@ export function PaginaDeposito() {
             },
             { etiqueta: "Canal", valor: etiqueta(CANALES, d.canal) },
             { etiqueta: "Depositado por", valor: d.depositado_por },
-            { etiqueta: "Tipo de cambio", valor: d.tipo_cambio },
+            // El tipo de cambio solo importa en un depósito en dólares.
+            ...(d.moneda === "PEN" ? [] : [{ etiqueta: "Tipo de cambio", valor: d.tipo_cambio }]),
             { etiqueta: "Aplicado", valor: formatearMoneda(d.aplicado, d.moneda) },
             {
               etiqueta: "Sin aplicar",
@@ -212,21 +214,24 @@ export function PaginaDeposito() {
             {
               etiqueta: "Voucher",
               valor: d.hipervinculo_voucher ? (
-                <Anchor
+                <Button
+                  component="a"
                   href={d.hipervinculo_voucher}
                   target="_blank"
                   rel="noopener noreferrer"
-                  size="sm"
+                  variant="light"
+                  size="compact-sm"
+                  leftSection={<IconExternalLink size={14} />}
                 >
-                  Abrir <IconExternalLink size={12} />
-                </Anchor>
+                  Ver voucher
+                </Button>
               ) : null,
             },
             {
               etiqueta: "Registrado",
               valor: d.registrado_por
                 ? `${d.registrado_por} · ${formatearFechaHora(d.registrado_en)}`
-                : null,
+                : "Registro histórico (migrado)",
             },
             ...(d.observacion ? [{ etiqueta: "Observación", valor: d.observacion }] : []),
           ]}
@@ -249,7 +254,9 @@ export function PaginaDeposito() {
                 <Table.Th style={NUMERICA}>Aplicado</Table.Th>
                 <Table.Th style={NUMERICA}>Consumido del depósito</Table.Th>
                 <Table.Th>Registró</Table.Th>
-                <Table.Th />
+                {registra && vigente && (
+                  <Table.Th style={{ textAlign: "right" }}>Acciones</Table.Th>
+                )}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -260,15 +267,16 @@ export function PaginaDeposito() {
                       component={Link}
                       to={`/cobranzas/facturas/${a.id_comprobante}`}
                       fw={600}
+                      className="gm-numero"
                     >
                       {a.numero_comprobante}
                     </Anchor>
                   </Table.Td>
                   <Table.Td>{a.cliente_razon_social}</Table.Td>
-                  <Table.Td style={NUMERICA}>
+                  <Table.Td style={NUMERICA} className="gm-numero">
                     {formatearMoneda(a.monto_aplicado, a.moneda_factura)}
                   </Table.Td>
-                  <Table.Td style={NUMERICA}>
+                  <Table.Td style={NUMERICA} className="gm-numero">
                     {formatearMoneda(a.monto_consumido, d.moneda)}
                   </Table.Td>
                   <Table.Td>
@@ -277,20 +285,22 @@ export function PaginaDeposito() {
                       {a.aplicado_en ? `· ${formatearFechaHora(a.aplicado_en)}` : ""}
                     </Text>
                   </Table.Td>
-                  <Table.Td w={48}>
-                    {registra && vigente && (
-                      <Tooltip label="Revertir aplicación">
-                        <ActionIcon
+                  {registra && vigente && (
+                    <Table.Td style={{ textAlign: "right" }}>
+                      <Tooltip label="El monto vuelve a quedar disponible en el depósito">
+                        <Button
                           variant="subtle"
                           color="red"
-                          aria-label={`Revertir ${a.numero_comprobante}`}
+                          size="compact-sm"
+                          leftSection={<IconArrowBackUp size={16} />}
+                          aria-label={`Revertir la aplicación a ${a.numero_comprobante}`}
                           onClick={() => setARevertir(a)}
                         >
-                          <IconArrowBackUp size={16} />
-                        </ActionIcon>
+                          Revertir
+                        </Button>
                       </Tooltip>
-                    )}
-                  </Table.Td>
+                    </Table.Td>
+                  )}
                 </Table.Tr>
               ))}
             </Table.Tbody>

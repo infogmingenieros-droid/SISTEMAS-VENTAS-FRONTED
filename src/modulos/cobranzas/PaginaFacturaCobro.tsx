@@ -92,6 +92,8 @@ export function PaginaFacturaCobro() {
   return (
     <Pagina
       titulo={`Cobranza de ${c.numero_comprobante}`}
+      miga={c.numero_comprobante}
+      volver="/cobranzas/facturas"
       descripcion={`${c.cliente_razon_social} · emitida el ${formatearFecha(c.fecha_emision)}`}
       acciones={
         <>

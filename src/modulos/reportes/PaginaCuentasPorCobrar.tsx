@@ -1,16 +1,42 @@
-import { Anchor, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import {
+  Anchor,
+  Checkbox,
+  Group,
+  SegmentedControl,
+  SimpleGrid,
+  Skeleton,
+  Stack,
+  Text,
+} from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconFileInvoice,
+  IconReportMoney,
+  IconUsers,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, resultado } from "@/api/cliente";
-import type { ClienteCartera, FacturaCartera } from "@/api/esquema";
+import type { ClienteCartera, FacturaCartera, TotalCartera } from "@/api/esquema";
+import { consultasReferencia } from "@/api/referencias";
 import { CampoFecha, SelectorCliente } from "@/diseno/campos";
 import { useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { GraficoAntiguedad } from "@/modulos/inicio/graficos";
+import { Indicador } from "@/modulos/inicio/Indicador";
 import { BotonesDescarga } from "@/modulos/reportes/descargar";
-import { formatearEntero, formatearFecha, formatearMoneda, hoyEnLima } from "@/utilidades/formato";
+import { usePermisos } from "@/sesion/permisos";
+import { comparar, restar } from "@/utilidades/decimal";
+import {
+  formatearEntero,
+  formatearFecha,
+  formatearMoneda,
+  formatearPorcentaje,
+  hoyEnLima,
+  plural,
+} from "@/utilidades/formato";
 
 const POR_CLIENTE: ColumnaTabla<ClienteCartera>[] = [
   {
@@ -38,7 +64,7 @@ const POR_CLIENTE: ColumnaTabla<ClienteCartera>[] = [
     numerica: true,
     ancho: 140,
     celda: (c) => (
-      <Text size="sm" fw={700}>
+      <Text size="sm" fw={700} className="gm-numero">
         {formatearMoneda(c.saldo, c.moneda)}
       </Text>
     ),
@@ -66,7 +92,12 @@ const POR_FACTURA: ColumnaTabla<FacturaCartera>[] = [
     titulo: "Factura",
     ancho: 150,
     celda: (f) => (
-      <Anchor component={Link} to={`/cobranzas/facturas/${f.id_comprobante}`} fw={600}>
+      <Anchor
+        component={Link}
+        to={`/cobranzas/facturas/${f.id_comprobante}`}
+        fw={600}
+        className="gm-numero"
+      >
         {f.numero_comprobante}
       </Anchor>
     ),
@@ -96,7 +127,7 @@ const POR_FACTURA: ColumnaTabla<FacturaCartera>[] = [
     numerica: true,
     ancho: 140,
     celda: (f) => (
-      <Text size="sm" fw={700}>
+      <Text size="sm" fw={700} className="gm-numero">
         {formatearMoneda(f.saldo, f.moneda)}
       </Text>
     ),
@@ -108,7 +139,7 @@ const POR_FACTURA: ColumnaTabla<FacturaCartera>[] = [
     ancho: 100,
     celda: (f) =>
       f.dias_de_atraso > 0 ? (
-        <Text size="sm" c="red">
+        <Text size="sm" c="red" className="gm-numero">
           {formatearEntero(f.dias_de_atraso)} días
         </Text>
       ) : (
@@ -117,27 +148,73 @@ const POR_FACTURA: ColumnaTabla<FacturaCartera>[] = [
   },
 ];
 
+/** Una cifra por moneda (soles y dólares no se suman). */
+function PorMoneda({ totales, campo }: { totales: TotalCartera[]; campo: "saldo" | "vencido" }) {
+  if (totales.length === 0) {
+    return <>{formatearMoneda(0)}</>;
+  }
+  return (
+    <Stack gap={0}>
+      {totales.map((t) => (
+        <span key={t.moneda}>{formatearMoneda(t[campo], t.moneda)}</span>
+      ))}
+    </Stack>
+  );
+}
+
+/** Factura cuya diferencia está dentro de la tolerancia de Contabilidad (no es deuda real). */
+function enTolerancia(f: FacturaCartera, tolerancias: Map<string, string>): boolean {
+  const tolerancia = tolerancias.get(f.moneda);
+  if (tolerancia === undefined || comparar(f.saldo, 0) === 0) {
+    return false;
+  }
+  const absoluto = comparar(f.saldo, 0) === -1 ? (restar(0, f.saldo) ?? f.saldo) : f.saldo;
+  return comparar(absoluto, tolerancia) !== 1;
+}
+
 /** Cartera por cobrar a una fecha de corte, con su antigüedad por tramos. */
 export function PaginaCuentasPorCobrar() {
-  const { filtros, cambiar } = useFiltrosUrl(["corte", "cliente", "moneda", "agrupar"] as const);
+  const { tiene } = usePermisos();
+  const { filtros, cambiar } = useFiltrosUrl([
+    "corte",
+    "cliente",
+    "moneda",
+    "agrupar",
+    "tolerancia",
+  ] as const);
   const corte = filtros.corte || hoyEnLima();
   const agrupar = (filtros.agrupar || "CLIENTE") as "CLIENTE" | "FACTURA";
-  const parametros = {
+  const consultaParametros = {
     corte,
     id_contratante: filtros.cliente ? Number(filtros.cliente) : undefined,
     moneda: filtros.moneda || undefined,
-    agrupar,
   };
+  // El JSON trae clientes y facturas a la vez: «agrupar» solo cambia la vista y la descarga.
   const consulta = useQuery({
-    queryKey: ["reportes", "cartera", parametros],
+    queryKey: ["reportes", "cartera", consultaParametros],
     queryFn: ({ signal }) =>
       resultado(
         api.GET("/api/v1/reportes/cuentas-por-cobrar", {
-          params: { query: { ...parametros, formato: "json" } },
+          params: { query: { ...consultaParametros, formato: "json" } },
           signal,
         }),
       ),
   });
+  const parametrosNegocio = useQuery(consultasReferencia.parametros());
+  const tolerancias = new Map(
+    (parametrosNegocio.data ?? [])
+      .filter((p) => p.codigo.startsWith("TOLERANCIA_CONTABILIDAD_"))
+      .map((p) => [p.codigo.replace("TOLERANCIA_CONTABILIDAD_", ""), String(p.valor)] as const),
+  );
+  const datos = consulta.data;
+  const facturas = datos?.facturas ?? [];
+  const toleradas =
+    tolerancias.size > 0 ? facturas.filter((f) => enTolerancia(f, tolerancias)) : [];
+  const excluir = filtros.tolerancia === "excluir" && toleradas.length > 0;
+  const visibles = excluir ? facturas.filter((f) => !toleradas.includes(f)) : facturas;
+  const clientes = new Set((datos?.clientes ?? []).map((c) => c.id_contratante)).size;
+  const cantidad = (datos?.totales ?? []).reduce((suma, t) => suma + t.facturas, 0);
+
   return (
     <Pagina
       titulo="Cuentas por cobrar"
@@ -145,7 +222,7 @@ export function PaginaCuentasPorCobrar() {
       acciones={
         <BotonesDescarga
           ruta="/api/v1/reportes/cuentas-por-cobrar"
-          parametros={parametros}
+          parametros={{ ...consultaParametros, agrupar }}
           nombre={`cuentas-por-cobrar-${corte}`}
         />
       }
@@ -161,17 +238,17 @@ export function PaginaCuentasPorCobrar() {
         />
         <SelectorCliente
           label="Cliente"
-          placeholder="Todos"
+          placeholder="Todos los clientes"
           soloActivos={false}
           value={filtros.cliente || null}
           onChange={(cliente) => cambiar({ cliente })}
-          w={{ base: "100%", sm: 300 }}
+          w={{ base: "100%", sm: 320 }}
         />
         <SegmentedControl
           value={filtros.moneda}
           onChange={(moneda) => cambiar({ moneda })}
           data={[
-            { value: "", label: "Ambas" },
+            { value: "", label: "Ambas monedas" },
             { value: "PEN", label: "Soles" },
             { value: "USD", label: "Dólares" },
           ]}
@@ -187,15 +264,74 @@ export function PaginaCuentasPorCobrar() {
           aria-label="Agrupar"
         />
       </Group>
+      {consulta.isPending && (
+        <SimpleGrid cols={{ base: 1, xs: 2, lg: 4 }} spacing="md" aria-busy="true">
+          {["saldo", "vencido", "clientes", "facturas"].map((clave) => (
+            <Skeleton key={clave} h={118} radius="md" />
+          ))}
+        </SimpleGrid>
+      )}
+      {datos && (
+        <SimpleGrid cols={{ base: 1, xs: 2, lg: 4 }} spacing="md">
+          <Indicador
+            titulo="Total por cobrar"
+            valor={<PorMoneda totales={datos.totales} campo="saldo" />}
+            detalle={`Saldo al ${formatearFecha(datos.corte)}`}
+            icono={IconReportMoney}
+          />
+          <Indicador
+            titulo="Vencido"
+            valor={<PorMoneda totales={datos.totales} campo="vencido" />}
+            detalle={
+              datos.totales.length === 0
+                ? "Sin deuda vencida."
+                : datos.totales
+                    .map(
+                      (t) =>
+                        `${formatearPorcentaje(t.vencido, t.saldo)} del saldo en ${t.moneda === "USD" ? "dólares" : "soles"}`,
+                    )
+                    .join(" · ")
+            }
+            icono={IconAlertTriangle}
+            color={datos.totales.some((t) => comparar(t.vencido, 0) === 1) ? "red" : "verde"}
+          />
+          <Indicador
+            titulo="Clientes con saldo"
+            valor={formatearEntero(clientes)}
+            detalle="Con al menos una factura pendiente"
+            icono={IconUsers}
+            color="blue"
+            enlace={tiene("cobranzas:leer") ? "/cobranzas/facturas" : undefined}
+            ayuda="Ver las facturas por cobrar"
+          />
+          <Indicador
+            titulo="Facturas"
+            valor={formatearEntero(cantidad)}
+            detalle={
+              toleradas.length > 0
+                ? `${plural(toleradas.length, "factura")} con diferencia en tolerancia`
+                : "Con saldo a la fecha de corte"
+            }
+            icono={IconFileInvoice}
+            color="cyan"
+          />
+        </SimpleGrid>
+      )}
       <Stack>
-        {consulta.data && consulta.data.totales.length > 0 && (
-          <GraficoAntiguedad totales={consulta.data.totales} />
+        {datos && datos.totales.length > 0 && <GraficoAntiguedad totales={datos.totales} />}
+        {agrupar === "FACTURA" && toleradas.length > 0 && (
+          <Checkbox
+            label={`Excluir las diferencias en tolerancia (${plural(toleradas.length, "factura")})`}
+            description="Saldos de céntimos que Contabilidad cierra con un ajuste. Solo cambia esta tabla; los indicadores y la descarga incluyen todo."
+            checked={excluir}
+            onChange={(e) => cambiar({ tolerancia: e.currentTarget.checked ? "excluir" : null })}
+          />
         )}
         {agrupar === "CLIENTE" ? (
           <TablaDatos
             etiqueta="Cartera por cliente"
             columnas={POR_CLIENTE}
-            filas={consulta.data?.clientes}
+            filas={datos?.clientes}
             claveFila={(c) => `${c.id_contratante}-${c.moneda}`}
             cargando={consulta.isPending}
             error={consulta.error}
@@ -206,7 +342,7 @@ export function PaginaCuentasPorCobrar() {
           <TablaDatos
             etiqueta="Cartera por factura"
             columnas={POR_FACTURA}
-            filas={consulta.data?.facturas}
+            filas={datos ? visibles : undefined}
             claveFila={(f) => f.id_comprobante}
             cargando={consulta.isPending}
             error={consulta.error}

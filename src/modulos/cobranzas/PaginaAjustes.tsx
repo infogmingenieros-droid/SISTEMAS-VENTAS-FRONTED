@@ -2,23 +2,25 @@ import {
   ActionIcon,
   Anchor,
   Badge,
+  Button,
   Group,
-  Menu,
-  SegmentedControl,
   Select,
+  Stack,
   Text,
+  Tooltip,
 } from "@mantine/core";
-import { IconBan, IconCheck, IconDots, IconX } from "@tabler/icons-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { IconArrowRight, IconBan, IconCheck, IconX } from "@tabler/icons-react";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, resultado } from "@/api/cliente";
 import type { AjusteSalida } from "@/api/esquema";
 import { SelectorCliente } from "@/diseno/campos";
 import { DialogoMotivo } from "@/diseno/DialogoMotivo";
-import { TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
+import { useFiltrosUrl } from "@/diseno/filtros";
 import { notificarError, notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
+import { PestanasEstado } from "@/diseno/PestanasEstado";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import { TextoRecortado } from "@/diseno/TextoRecortado";
 import {
@@ -43,25 +45,45 @@ export function puedeAprobar(
 
 type Accion = { tipo: "rechazar" | "anular"; ajuste: AjusteSalida };
 
+const ESTADOS: readonly { valor: EstadoAjuste | "TODOS"; etiqueta: string }[] = [
+  { valor: "PENDIENTE", etiqueta: "Por aprobar" },
+  { valor: "APROBADA", etiqueta: "Aprobados" },
+  { valor: "RECHAZADA", etiqueta: "Rechazados" },
+  { valor: "ANULADA", etiqueta: "Anulados" },
+  { valor: "TODOS", etiqueta: "Todos" },
+];
+
 /** Ajustes de saldo pendientes de aprobación y su historial. */
 export function PaginaAjustes() {
   const permisos = usePermisos();
   const clienteConsultas = useQueryClient();
   const [accion, setAccion] = useState<Accion | null>(null);
-  const { filtros, desplazamiento, cambiar, irADesplazamiento } = useFiltrosUrl([
-    "estado",
-    "tipo",
-    "cliente",
-  ] as const);
+  const { filtros, desplazamiento, limite, cambiar, cambiarLimite, irADesplazamiento } =
+    useFiltrosUrl(["estado", "tipo", "cliente"] as const);
   const estado = (filtros.estado || "PENDIENTE") as EstadoAjuste | "TODOS";
+  const base = {
+    tipo: filtros.tipo,
+    idCliente: filtros.cliente ? Number(filtros.cliente) : undefined,
+  };
   const consulta = useQuery(
     consultasCobranzas.ajustes({
+      ...base,
       estado: estado === "TODOS" ? undefined : estado,
-      tipo: filtros.tipo,
-      idCliente: filtros.cliente ? Number(filtros.cliente) : undefined,
       desplazamiento,
+      limite,
     }),
   );
+  // Contadores de las pestañas: una consulta mínima por estado, con los mismos filtros.
+  const conteos = useQueries({
+    queries: ESTADOS.map((e) =>
+      consultasCobranzas.ajustes({
+        ...base,
+        estado: e.valor === "TODOS" ? undefined : e.valor,
+        desplazamiento: 0,
+        limite: 1,
+      }),
+    ),
+  });
   const aprobar = useMutation({
     mutationFn: (ajuste: AjusteSalida) =>
       resultado(
@@ -84,7 +106,12 @@ export function PaginaAjustes() {
       titulo: "Factura",
       ancho: 150,
       celda: (a) => (
-        <Anchor component={Link} to={`/cobranzas/facturas/${a.id_comprobante}`} fw={600}>
+        <Anchor
+          component={Link}
+          to={`/cobranzas/facturas/${a.id_comprobante}`}
+          fw={600}
+          className="gm-numero"
+        >
           {a.numero_comprobante}
         </Anchor>
       ),
@@ -130,18 +157,22 @@ export function PaginaAjustes() {
           <Badge color={ESTADOS_AJUSTE[a.estado].color} variant="light" radius="sm">
             {ESTADOS_AJUSTE[a.estado].etiqueta}
           </Badge>
-          <Text size="xs" c="dimmed" mt={2}>
-            {a.estado === "PENDIENTE"
-              ? `${a.solicitado_por ?? ""} · ${formatearFechaHora(a.solicitado_en)}`
-              : (a.motivo_rechazo ?? a.motivo_anulacion ?? formatearFecha(a.fecha))}
-          </Text>
+          {(a.estado === "PENDIENTE" || a.motivo_rechazo || a.motivo_anulacion || a.fecha) && (
+            <Text size="xs" c="dimmed" mt={2}>
+              {a.estado === "PENDIENTE"
+                ? [a.solicitado_por, formatearFechaHora(a.solicitado_en)]
+                    .filter(Boolean)
+                    .join(" · ")
+                : (a.motivo_rechazo ?? a.motivo_anulacion ?? formatearFecha(a.fecha))}
+            </Text>
+          )}
         </div>
       ),
     },
     {
       clave: "acciones",
-      titulo: "",
-      ancho: 56,
+      titulo: "Acciones",
+      ancho: 104,
       celda: (a) => {
         const aprueba = a.estado === "PENDIENTE" && puedeAprobar(a, permisos);
         const anula = a.estado === "APROBADA" && puedeAprobar(a, permisos);
@@ -149,44 +180,45 @@ export function PaginaAjustes() {
           return null;
         }
         return (
-          <Menu position="bottom-end">
-            <Menu.Target>
-              <ActionIcon
-                variant="subtle"
-                aria-label={`Acciones del ajuste de ${a.numero_comprobante}`}
-              >
-                <IconDots size={18} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              {aprueba && (
-                <>
-                  <Menu.Item
-                    leftSection={<IconCheck size={16} />}
+          <Group gap={4} justify="flex-end" wrap="nowrap">
+            {aprueba && (
+              <>
+                <Tooltip label="Aprobar: el saldo de la factura se actualiza">
+                  <ActionIcon
+                    variant="light"
+                    color="verde"
+                    aria-label={`Aprobar el ajuste de ${a.numero_comprobante}`}
+                    loading={aprobar.isPending && aprobar.variables?.id_ajuste === a.id_ajuste}
                     onClick={() => aprobar.mutate(a)}
                   >
-                    Aprobar
-                  </Menu.Item>
-                  <Menu.Item
+                    <IconCheck size={16} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label="Rechazar con un motivo">
+                  <ActionIcon
+                    variant="subtle"
                     color="red"
-                    leftSection={<IconX size={16} />}
+                    aria-label={`Rechazar el ajuste de ${a.numero_comprobante}`}
                     onClick={() => setAccion({ tipo: "rechazar", ajuste: a })}
                   >
-                    Rechazar
-                  </Menu.Item>
-                </>
-              )}
-              {anula && (
-                <Menu.Item
+                    <IconX size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              </>
+            )}
+            {anula && (
+              <Tooltip label="Anular: el saldo vuelve a calcularse sin el ajuste">
+                <ActionIcon
+                  variant="subtle"
                   color="red"
-                  leftSection={<IconBan size={16} />}
+                  aria-label={`Anular el ajuste de ${a.numero_comprobante}`}
                   onClick={() => setAccion({ tipo: "anular", ajuste: a })}
                 >
-                  Anular
-                </Menu.Item>
-              )}
-            </Menu.Dropdown>
-          </Menu>
+                  <IconBan size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+          </Group>
         );
       },
     },
@@ -198,17 +230,11 @@ export function PaginaAjustes() {
       descripcion="Redondeos y diferencias: Contabilidad aprueba hasta S/ 5.00 o USD 2.00 acumulados por factura; montos mayores, Gerencia."
     >
       <Group gap="sm" align="flex-end" wrap="wrap">
-        <SegmentedControl
-          value={estado}
-          onChange={(valor) => cambiar({ estado: valor === "PENDIENTE" ? null : valor })}
-          data={[
-            { value: "PENDIENTE", label: "Por aprobar" },
-            { value: "APROBADA", label: "Aprobados" },
-            { value: "RECHAZADA", label: "Rechazados" },
-            { value: "ANULADA", label: "Anulados" },
-            { value: "TODOS", label: "Todos" },
-          ]}
-          aria-label="Estado del ajuste"
+        <PestanasEstado
+          etiqueta="Estado del ajuste"
+          valor={estado}
+          alCambiar={(valor) => cambiar({ estado: valor === "PENDIENTE" ? null : valor })}
+          opciones={ESTADOS.map((e, i) => ({ ...e, cantidad: conteos[i]?.data?.total }))}
         />
         <Select
           aria-label="Tipo"
@@ -225,7 +251,7 @@ export function PaginaAjustes() {
           soloActivos={false}
           value={filtros.cliente || null}
           onChange={(cliente) => cambiar({ cliente })}
-          w={{ base: "100%", sm: 280 }}
+          w={{ base: "100%", sm: 320 }}
         />
       </Group>
       <TablaDatos
@@ -237,16 +263,36 @@ export function PaginaAjustes() {
         error={consulta.error}
         alReintentar={() => void consulta.refetch()}
         vacio={
-          estado === "PENDIENTE"
-            ? "No hay ajustes por aprobar."
-            : "No hay ajustes con estos filtros."
+          <Stack gap={6} align="center" py="md" maw={520} mx="auto">
+            <Text fw={600}>
+              {estado === "PENDIENTE"
+                ? "No hay ajustes por aprobar."
+                : "No hay ajustes con estos filtros."}
+            </Text>
+            <Text size="sm" c="dimmed" ta="center">
+              Un ajuste cierra una diferencia mínima del saldo de una factura (redondeo, comisión
+              bancaria o diferencia de cambio). Se solicita desde la cobranza de la factura y lo
+              aprueba Contabilidad o Gerencia, según el monto.
+            </Text>
+            <Button
+              component={Link}
+              to="/cobranzas/facturas?tolerancia=solo"
+              variant="light"
+              size="xs"
+              rightSection={<IconArrowRight size={14} />}
+              mt={4}
+            >
+              Ver facturas en tolerancia
+            </Button>
+          </Stack>
         }
         paginacion={
           consulta.data && {
             total: consulta.data.total,
-            limite: TAMANO_PAGINA,
+            limite,
             desplazamiento,
             alCambiar: irADesplazamiento,
+            alCambiarLimite: cambiarLimite,
           }
         }
       />

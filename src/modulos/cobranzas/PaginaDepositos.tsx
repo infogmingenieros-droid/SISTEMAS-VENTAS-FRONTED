@@ -1,13 +1,14 @@
-import { Anchor, Badge, Button, Group, Modal, SegmentedControl, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Modal, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import type { DepositoSalida } from "@/api/esquema";
 import { CampoFecha, SelectorCliente } from "@/diseno/campos";
-import { CampoBusqueda, TAMANO_PAGINA, useFiltrosUrl } from "@/diseno/filtros";
+import { CampoBusqueda, useFiltrosUrl } from "@/diseno/filtros";
 import { notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
+import { PestanasEstado } from "@/diseno/PestanasEstado";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import {
   CANALES,
@@ -37,7 +38,14 @@ const COLUMNAS: ColumnaTabla<DepositoSalida>[] = [
       <div>
         <Text size="sm">{d.banco}</Text>
         <Text size="xs" c="dimmed">
-          Op. {d.numero_operacion ?? "—"} · {etiqueta(CANALES, d.canal)}
+          {d.numero_operacion ? (
+            <span className="gm-numero">Op. {d.numero_operacion}</span>
+          ) : (
+            <Text span size="xs" c="dimmed" fs="italic">
+              Sin n.º de operación
+            </Text>
+          )}
+          {d.canal && ` · ${etiqueta(CANALES, d.canal)}`}
         </Text>
       </div>
     ),
@@ -81,34 +89,53 @@ const COLUMNAS: ColumnaTabla<DepositoSalida>[] = [
   },
 ];
 
+type Aplicacion = "SIN_APLICAR" | "PARCIAL" | "APLICADO";
+
+const APLICACIONES: readonly { valor: Aplicacion | ""; etiqueta: string }[] = [
+  { valor: "", etiqueta: "Todos" },
+  { valor: "SIN_APLICAR", etiqueta: "Sin aplicar" },
+  { valor: "PARCIAL", etiqueta: "En parte" },
+  { valor: "APLICADO", etiqueta: "Aplicados" },
+];
+
 /** Depósitos bancarios recibidos y su aplicación a facturas. */
 export function PaginaDepositos() {
   const { tiene } = usePermisos();
   const navegar = useNavigate();
   const [nuevoAbierto, nuevo] = useDisclosure(false);
-  const { filtros, desplazamiento, cambiar, irADesplazamiento } = useFiltrosUrl([
-    "aplicacion",
-    "cliente",
-    "operacion",
-    "desde",
-    "hasta",
-    "anulados",
-  ] as const);
+  const { filtros, desplazamiento, limite, cambiar, cambiarLimite, irADesplazamiento } =
+    useFiltrosUrl(["aplicacion", "cliente", "operacion", "desde", "hasta", "anulados"] as const);
+  const anulados = filtros.anulados === "si";
+  // Filtros comunes a la lista y a los contadores de las pestañas.
+  const base = {
+    idCliente: filtros.cliente ? Number(filtros.cliente) : undefined,
+    numeroOperacion: filtros.operacion,
+    desde: filtros.desde,
+    hasta: filtros.hasta,
+  };
+  const aplicacion = (anulados ? "" : filtros.aplicacion) as Aplicacion | "";
   const consulta = useQuery(
     consultasCobranzas.depositos({
-      aplicacion: (filtros.aplicacion || undefined) as
-        | "SIN_APLICAR"
-        | "PARCIAL"
-        | "APLICADO"
-        | undefined,
-      idCliente: filtros.cliente ? Number(filtros.cliente) : undefined,
-      numeroOperacion: filtros.operacion,
-      desde: filtros.desde,
-      hasta: filtros.hasta,
-      estado: filtros.anulados === "si" ? "ANULADO" : "VIGENTE",
+      ...base,
+      aplicacion: aplicacion || undefined,
+      estado: anulados ? "ANULADO" : "VIGENTE",
       desplazamiento,
+      limite,
     }),
   );
+  // Contadores: una consulta mínima (limite 1) por pestaña, con los mismos filtros.
+  const conteos = useQueries({
+    queries: [...APLICACIONES.map((a) => a.valor), "ANULADO" as const].map((clave) =>
+      consultasCobranzas.depositos({
+        ...base,
+        aplicacion: clave === "" || clave === "ANULADO" ? undefined : clave,
+        estado: clave === "ANULADO" ? "ANULADO" : "VIGENTE",
+        desplazamiento: 0,
+        limite: 1,
+      }),
+    ),
+  });
+  const cantidad = (indice: number) => conteos[indice]?.data?.total;
   return (
     <Pagina
       titulo="Depósitos"
@@ -121,24 +148,33 @@ export function PaginaDepositos() {
         )
       }
     >
-      <Group gap="sm" align="flex-end" wrap="wrap">
-        <SegmentedControl
-          value={filtros.aplicacion}
-          onChange={(aplicacion) => cambiar({ aplicacion })}
-          data={[
-            { value: "", label: "Todos" },
-            { value: "SIN_APLICAR", label: "Sin aplicar" },
-            { value: "PARCIAL", label: "En parte" },
-            { value: "APLICADO", label: "Aplicados" },
-          ]}
-          aria-label="Aplicación"
+      <Group gap="sm" wrap="wrap">
+        <PestanasEstado
+          etiqueta="Aplicación"
+          valor={aplicacion}
+          alCambiar={(valor) => cambiar({ aplicacion: valor })}
+          disabled={anulados}
+          opciones={APLICACIONES.map((a, i) => ({ ...a, cantidad: cantidad(i) }))}
         />
+        <PestanasEstado
+          etiqueta="Vigencia"
+          valor={anulados ? "si" : "no"}
+          alCambiar={(valor) =>
+            cambiar({ anulados: valor === "si" ? "si" : null, aplicacion: null })
+          }
+          opciones={[
+            { valor: "no", etiqueta: "Vigentes", cantidad: cantidad(0) },
+            { valor: "si", etiqueta: "Anulados", cantidad: cantidad(APLICACIONES.length) },
+          ]}
+        />
+      </Group>
+      <Group gap="sm" wrap="wrap">
         <CampoBusqueda
           valor={filtros.operacion}
           alCambiar={(operacion) => cambiar({ operacion })}
           placeholder="N.° de operación"
           aria-label="Número de operación"
-          w={180}
+          w={190}
         />
         <SelectorCliente
           aria-label="Cliente"
@@ -146,30 +182,21 @@ export function PaginaDepositos() {
           soloActivos={false}
           value={filtros.cliente || null}
           onChange={(cliente) => cambiar({ cliente })}
-          w={{ base: "100%", sm: 280 }}
+          w={{ base: "100%", sm: 320 }}
         />
         <CampoFecha
-          aria-label="Desde"
-          placeholder="Desde"
+          aria-label="Abonados desde"
+          placeholder="Abonados desde"
           value={filtros.desde || null}
           onChange={(desde) => cambiar({ desde })}
-          w={140}
+          w={160}
         />
         <CampoFecha
-          aria-label="Hasta"
-          placeholder="Hasta"
+          aria-label="Abonados hasta"
+          placeholder="Abonados hasta"
           value={filtros.hasta || null}
           onChange={(hasta) => cambiar({ hasta })}
-          w={140}
-        />
-        <SegmentedControl
-          value={filtros.anulados || "no"}
-          onChange={(valor) => cambiar({ anulados: valor === "si" ? "si" : null })}
-          data={[
-            { value: "no", label: "Vigentes" },
-            { value: "si", label: "Anulados" },
-          ]}
-          aria-label="Vigencia"
+          w={160}
         />
       </Group>
       <TablaDatos
@@ -180,12 +207,19 @@ export function PaginaDepositos() {
         cargando={consulta.isPending}
         error={consulta.error}
         alReintentar={() => void consulta.refetch()}
+        alSeleccionar={(d) => navegar(`/cobranzas/depositos/${d.id_deposito}`)}
+        vacio={
+          anulados
+            ? "No hay depósitos anulados con estos filtros."
+            : "No hay depósitos que coincidan con los filtros."
+        }
         paginacion={
           consulta.data && {
             total: consulta.data.total,
-            limite: TAMANO_PAGINA,
+            limite,
             desplazamiento,
             alCambiar: irADesplazamiento,
+            alCambiarLimite: cambiarLimite,
           }
         }
       />

@@ -276,3 +276,124 @@ table,
   padding: 0;
   list-style: none;
 }
+
+/* Gráficos: muestra de color de la leyenda y del globo. */
+.gm-muestra {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.gm-globo-pie {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/* Lista proporcional: barra de cada categoría sobre una pista común (100 % = total). */
+.gm-lista-proporcional {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gm-lista-proporcional > li {
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: var(--mantine-radius-sm);
+  transition: background-color 120ms ease;
+}
+
+.gm-lista-proporcional > li:hover {
+  background-color: var(--gm-superficie-suave);
+}
+
+.gm-pista {
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background-color: var(--gm-superficie-suave);
+  overflow: hidden;
+}
+
+.gm-lista-proporcional > li:hover .gm-pista {
+  background-color: var(--mantine-color-default-border);
+}
+
+.gm-pista-relleno {
+  height: 100%;
+  border-radius: 4px;
+  background-color: var(--gm-serie-1);
+}
+
+/* Tablas de los gráficos: fila de total destacada. */
+.gm-tabla-grafico tfoot th {
+  border-top: 2px solid var(--mantine-color-default-border);
+  font-weight: 700;
+}
+
+/* Indicador que lleva a otra vista: tarjeta-enlace con flecha. */
+.gm-indicador-enlace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.gm-indicador-enlace:hover {
+  border-color: color-mix(
+    in srgb,
+    var(--mantine-primary-color-filled) 45%,
+    var(--mantine-color-default-border)
+  );
+  box-shadow: var(--mantine-shadow-sm);
+  transform: translateY(-1px);
+}
+
+.gm-indicador-enlace:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.gm-indicador-flecha {
+  color: var(--mantine-color-dimmed);
+  transition:
+    transform 150ms ease,
+    color 150ms ease;
+}
+
+.gm-indicador-enlace:hover .gm-indicador-flecha {
+  color: var(--mantine-primary-color-filled);
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-indicador-enlace,
+  .gm-indicador-flecha {
+    transition: none;
+  }
+
+  .gm-indicador-enlace:hover,
+  .gm-indicador-enlace:hover .gm-indicador-flecha {
+    transform: none;
+  }
+}
+
+/* Cifra principal de un resumen (saldo final): separada por una línea a la izquierda. */
+.gm-cifra-destacada {
+  padding-inline-start: var(--mantine-spacing-md);
+  border-inline-start: 3px solid var(--mantine-color-default-border);
+}
+
+/* Cifras de contexto junto a la principal de un resumen, separadas por una línea fina. */
+@media (min-width: 62em) {
+  .gm-resumen-lateral {
+    padding-inline-start: var(--mantine-spacing-lg);
+    border-inline-start: 1px solid var(--mantine-color-default-border);
+  }
+}
