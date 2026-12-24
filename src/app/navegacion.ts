@@ -176,7 +176,7 @@ export const MENU: readonly SeccionMenu[] = [
         descripcion: "Cargos y abonos de un cliente en un periodo.",
       },
       {
-        etiqueta: "Experiencia",
+        etiqueta: "Experiencia acreditada",
         ruta: "/reportes/experiencia",
         icono: IconCertificate,
         permisos: ["reportes:gerenciales"],

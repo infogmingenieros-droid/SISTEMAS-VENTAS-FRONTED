@@ -11,7 +11,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { MonthPickerInput } from "@mantine/dates";
-import { IconChevronDown, IconFilePlus, IconReceiptRefund } from "@tabler/icons-react";
+import { IconChevronDown, IconFilePlus, IconReceiptRefund, IconX } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { Link, useNavigate } from "react-router";
@@ -230,13 +230,15 @@ export function PaginaComprobantes() {
   const navegar = useNavigate();
   const { tiene } = usePermisos();
   const { filtros, desplazamiento, limite, cambiar, cambiarLimite, irADesplazamiento } =
-    useFiltrosUrl(["tipo", "cliente", "mes", "numero"] as const);
+    useFiltrosUrl(["tipo", "cliente", "mes", "anio", "numero"] as const);
+  // El año (p. ej. desde el indicador «Facturado» del tablero) rige mientras no se elija un mes.
+  const anio = !filtros.mes && /^\d{4}$/.test(filtros.anio) ? filtros.anio : "";
   const tipo = (TIPOS.find((t) => t.value === filtros.tipo) ?? TIPOS[0]).value;
   const consulta = useQuery(
     consultasFacturacion.comprobantes({
       tipo: tipo === "todos" ? undefined : tipo,
       idCliente: filtros.cliente ? Number(filtros.cliente) : undefined,
-      ...rangoDelMes(filtros.mes),
+      ...(anio ? { desde: `${anio}-01-01`, hasta: `${anio}-12-31` } : rangoDelMes(filtros.mes)),
       correlativo: filtros.numero ? Number(filtros.numero) : undefined,
       desplazamiento,
       limite,
@@ -266,9 +268,23 @@ export function PaginaComprobantes() {
           clearable
           maxDate={dayjs().endOf("month").toDate()}
           value={filtros.mes ? `${filtros.mes}-01` : null}
-          onChange={(valor) => cambiar({ mes: valor ? dayjs(valor).format("YYYY-MM") : null })}
+          onChange={(valor) =>
+            cambiar({ mes: valor ? dayjs(valor).format("YYYY-MM") : null, anio: null })
+          }
           w={190}
         />
+        {anio && (
+          <Button
+            variant="light"
+            size="sm"
+            radius="xl"
+            rightSection={<IconX size={14} />}
+            onClick={() => cambiar({ anio: null })}
+            aria-label={`Quitar el filtro del año ${anio}`}
+          >
+            Año {anio}
+          </Button>
+        )}
         <NumberInput
           aria-label="Número"
           placeholder="N.° (p. ej. 325)"
@@ -297,8 +313,8 @@ export function PaginaComprobantes() {
         alReintentar={() => void consulta.refetch()}
         alSeleccionar={(c) => navegar(`/comprobantes/${c.id_comprobante}`)}
         vacio={
-          filtros.mes
-            ? "No hay comprobantes de este tipo en el mes elegido."
+          filtros.mes || anio
+            ? `No hay comprobantes de este tipo en ${anio ? `el año ${anio}` : "el mes elegido"}.`
             : "No hay comprobantes que coincidan con la búsqueda."
         }
         paginacion={

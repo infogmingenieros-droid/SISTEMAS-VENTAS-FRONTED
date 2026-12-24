@@ -6,8 +6,11 @@ import {
   formatearFechaHora,
   formatearMoneda,
   formatearMonedaCompacta,
+  formatearPorcentaje,
   hoyEnLima,
   mesCorto,
+  plural,
+  proporcionDe,
   saludo,
   simboloMoneda,
 } from "@/utilidades/formato";
@@ -69,5 +72,24 @@ describe("roles", () => {
     expect(nombreDeRol("CONTABILIDAD")).toBe("Contabilidad");
     expect(nombreDeRol("JEFE_DE_PROYECTO")).toBe("Jefe de proyecto");
     expect(iniciales("  maría   quispe rojas ")).toBe("MQ");
+  });
+});
+
+describe("plural y porcentajes", () => {
+  it("concuerda el número con el sustantivo", () => {
+    expect(plural(1, "factura")).toBe("1 factura");
+    expect(plural(55, "factura")).toBe("55 facturas");
+    expect(plural(0, "factura")).toBe("0 facturas");
+    expect(plural(2, "autodetracción", "autodetracciones")).toBe("2 autodetracciones");
+    expect(plural(1200, "abono")).toBe("1,200 abonos");
+  });
+
+  it("calcula la proporción en decimal exacto con un decimal", () => {
+    expect(formatearPorcentaje("98000.25", "120000.00")).toBe("81.7\u00a0%");
+    expect(formatearPorcentaje("1", "3")).toBe("33.3\u00a0%");
+    expect(formatearPorcentaje("5", "0")).toBe("—");
+    expect(formatearPorcentaje(null, "10")).toBe("—");
+    expect(proporcionDe("25", "100")).toBe(25);
+    expect(proporcionDe("x", "100")).toBeNull();
   });
 });

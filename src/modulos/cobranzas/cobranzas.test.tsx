@@ -242,7 +242,14 @@ describe("Depósitos", () => {
     );
     const { usuario } = renderizarApp("/cobranzas/depositos/60");
 
-    await usuario.click(await screen.findByRole("button", { name: "Revertir E001-00000325" }));
+    // Ficha con «Volver» y migas; en soles no se muestra el tipo de cambio.
+    expect(await screen.findByText("Depósito #60")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Volver/ })).toBeInTheDocument();
+    expect(screen.queryByText("Tipo de cambio")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Acciones" })).toBeInTheDocument();
+    await usuario.click(
+      await screen.findByRole("button", { name: "Revertir la aplicación a E001-00000325" }),
+    );
     const dialogo = await screen.findByRole("dialog");
     await usuario.type(
       within(dialogo).getByRole("textbox", { name: /Motivo/ }),
@@ -282,12 +289,9 @@ describe("Ajustes de saldo", () => {
 
     expect(await screen.findByText("E001-00000300")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Acciones del ajuste de E001-00000300" }),
+      screen.queryByRole("button", { name: "Aprobar el ajuste de E001-00000300" }),
     ).not.toBeInTheDocument();
-    await usuario.click(
-      screen.getByRole("button", { name: "Acciones del ajuste de E001-00000325" }),
-    );
-    await usuario.click(await screen.findByRole("menuitem", { name: "Aprobar" }));
+    await usuario.click(screen.getByRole("button", { name: "Aprobar el ajuste de E001-00000325" }));
     await waitFor(() => expect(aprobado).toBe(true));
   });
 });
@@ -303,6 +307,41 @@ describe("Conciliación bancaria", () => {
     expect(await screen.findByText("Primero registre las cuentas de GM")).toBeInTheDocument();
   });
 
+  it("sin abonos importados en el periodo no lo da por conciliado y guía a importar", async () => {
+    const cero = { cantidad: 0, monto: "0.00" };
+    servidor.use(
+      http.get("*/api/v1/cuentas-empresa", () => HttpResponse.json([cuenta()])),
+      http.get("*/api/v1/cobranzas/conciliacion", () =>
+        HttpResponse.json({
+          id_cuenta_empresa: 1,
+          banco: "BANCO DE CREDITO DEL PERU",
+          numero_cuenta: "193-1234567-0-12",
+          moneda: "PEN",
+          desde: "2026-12-01",
+          hasta: "2026-12-24",
+          abonos_por_estado: {},
+          depositos_registrados: cero,
+          depositos_conciliados: cero,
+          depositos_sin_estado_de_cuenta: cero,
+          abonos_por_identificar: cero,
+          depositos_historicos_sin_cuenta: cero,
+          conciliado: true,
+        }),
+      ),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    const { usuario } = renderizarApp("/cobranzas/conciliacion");
+
+    expect(await screen.findByText("Sin extracto en el período")).toBeInTheDocument();
+    expect(screen.queryByText("Período conciliado")).not.toBeInTheDocument();
+    await usuario.click(screen.getByRole("button", { name: "Importar estado de cuenta" }));
+    expect(await screen.findByText("Archivo del extracto")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Importar estado de cuenta" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
   it("importa los abonos del estado de cuenta y deja fuera los cargos", async () => {
     let enviado: { id_cuenta_empresa: number; movimientos: unknown[] } | null = null;
     servidor.use(
@@ -315,7 +354,7 @@ describe("Conciliación bancaria", () => {
           moneda: "PEN",
           desde: "2026-11-01",
           hasta: "2026-11-23",
-          abonos_por_estado: {},
+          abonos_por_estado: { CONCILIADO: { cantidad: 1, monto: "5384.00" } },
           depositos_registrados: { cantidad: 2, monto: "6000.00" },
           depositos_conciliados: { cantidad: 1, monto: "5384.00" },
           depositos_sin_estado_de_cuenta: { cantidad: 1, monto: "616.00" },

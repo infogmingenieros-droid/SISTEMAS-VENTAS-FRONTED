@@ -1,17 +1,27 @@
-import { Anchor, Badge, Card, Group, SegmentedControl, Select, Switch, Text } from "@mantine/core";
+import {
+  Anchor,
+  Badge,
+  Card,
+  Grid,
+  Group,
+  SegmentedControl,
+  Select,
+  SimpleGrid,
+  Text,
+} from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, resultado } from "@/api/cliente";
-import type { FilaExperiencia } from "@/api/esquema";
+import type { Experiencia, FilaExperiencia } from "@/api/esquema";
 import { consultasReferencia } from "@/api/referencias";
 import { CampoFecha, SelectorCliente, SelectorLineaServicio } from "@/diseno/campos";
-import { DatosDetalle } from "@/diseno/DatosDetalle";
 import { useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
+import { PestanasEstado } from "@/diseno/PestanasEstado";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { BotonesDescarga } from "@/modulos/reportes/descargar";
-import { formatearEntero, formatearFecha, formatearMoneda } from "@/utilidades/formato";
+import { formatearEntero, formatearFecha, formatearMoneda, plural } from "@/utilidades/formato";
 
 const COLUMNAS: ColumnaTabla<FilaExperiencia>[] = [
   { clave: "numero", titulo: "N.°", numerica: true, ancho: 60, celda: (f) => f.numero },
@@ -39,7 +49,13 @@ const COLUMNAS: ColumnaTabla<FilaExperiencia>[] = [
     ancho: 160,
     celda: (f) => (
       <div>
-        <Anchor component={Link} to={`/comprobantes/${f.id_comprobante}`} size="sm" fw={600}>
+        <Anchor
+          component={Link}
+          to={`/comprobantes/${f.id_comprobante}`}
+          size="sm"
+          fw={600}
+          className="gm-numero"
+        >
           {f.comprobante}
         </Anchor>
         <Text size="xs" c="dimmed">
@@ -56,7 +72,7 @@ const COLUMNAS: ColumnaTabla<FilaExperiencia>[] = [
       f.cancelada ? (
         formatearFecha(f.fecha_cancelacion)
       ) : (
-        <Badge color="orange" variant="light" radius="sm">
+        <Badge color="orange" variant="light" radius="sm" className="gm-numero">
           Saldo {formatearMoneda(f.saldo, f.moneda)}
         </Badge>
       ),
@@ -78,20 +94,77 @@ const COLUMNAS: ColumnaTabla<FilaExperiencia>[] = [
   },
 ];
 
+/** Encabezado ejecutivo: el monto acreditable destaca; al lado, su contexto. */
+function ResumenExperiencia({
+  datos,
+  soloCanceladas,
+}: {
+  datos: Experiencia;
+  soloCanceladas: boolean;
+}) {
+  const contratantes = new Set(datos.filas.map((f) => f.ruc)).size;
+  const pendientes = datos.filas.filter((f) => !f.cancelada).length;
+  return (
+    <Card>
+      <Grid gap="lg" align="center">
+        <Grid.Col span={{ base: 12, md: 5 }}>
+          <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts={0.4}>
+            Monto acreditable
+          </Text>
+          <Text fz={32} fw={700} ff="heading" c="verde" className="gm-numero" lh={1.2}>
+            {formatearMoneda(datos.total_soles)}
+          </Text>
+          <Text size="xs" c="dimmed" mt={2}>
+            {soloCanceladas
+              ? "Facturado neto de notas de crédito y cancelado, en soles."
+              : "Incluye comprobantes con saldo pendiente: no todo es acreditable."}
+          </Text>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 7 }}>
+          <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="md" className="gm-resumen-lateral">
+            <div>
+              <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts={0.4}>
+                Comprobantes
+              </Text>
+              <Text fz={20} fw={700} ff="heading" className="gm-numero">
+                {formatearEntero(datos.cantidad)}
+              </Text>
+              {!soloCanceladas && pendientes > 0 && (
+                <Text size="xs" c="orange">
+                  {plural(pendientes, "pendiente")} de cancelación
+                </Text>
+              )}
+            </div>
+            <div>
+              <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts={0.4}>
+                Contratantes
+              </Text>
+              <Text fz={20} fw={700} ff="heading" className="gm-numero">
+                {formatearEntero(contratantes)}
+              </Text>
+            </div>
+            <div>
+              <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts={0.4}>
+                Periodo
+              </Text>
+              <Text size="sm" fw={600} className="gm-numero" mt={4}>
+                {formatearFecha(datos.desde)} al {formatearFecha(datos.hasta)}
+              </Text>
+            </div>
+          </SimpleGrid>
+        </Grid.Col>
+      </Grid>
+    </Card>
+  );
+}
+
 /**
  * Anexo de experiencia para licitaciones (Ley 32069): comprobantes con su cancelación
  * documentada, filtrables por especialidad (línea de servicio y tipo de entregable).
  */
 export function PaginaExperiencia() {
-  const { filtros, cambiar } = useFiltrosUrl([
-    "desde",
-    "hasta",
-    "linea",
-    "entregable",
-    "cliente",
-    "todas",
-    "orden",
-  ] as const);
+  const { filtros, desplazamiento, limite, cambiar, cambiarLimite, irADesplazamiento } =
+    useFiltrosUrl(["desde", "hasta", "linea", "entregable", "cliente", "todas", "orden"] as const);
   const lineas = useQuery(consultasReferencia.lineasServicio());
   const entregables =
     lineas.data?.find((l) => String(l.id_linea_servicio) === filtros.linea)?.entregables ?? [];
@@ -116,7 +189,7 @@ export function PaginaExperiencia() {
   });
   return (
     <Pagina
-      titulo="Experiencia"
+      titulo="Experiencia del postor"
       descripcion="Anexo de experiencia del postor (Ley 32069): monto facturado y cancelado por especialidad, con la evidencia de cada pago."
       acciones={
         <BotonesDescarga
@@ -133,7 +206,7 @@ export function PaginaExperiencia() {
           clearable
           value={filtros.linea || null}
           onChange={(linea) => cambiar({ linea, entregable: null })}
-          w={260}
+          w={220}
         />
         <Select
           label="Tipo de entregable"
@@ -143,27 +216,38 @@ export function PaginaExperiencia() {
           data={entregables.map((e) => ({ value: String(e.id_tipo_entregable), label: e.nombre }))}
           value={filtros.entregable || null}
           onChange={(entregable) => cambiar({ entregable })}
-          w={240}
+          w={210}
         />
         <SelectorCliente
           label="Contratante"
-          placeholder="Todos"
+          placeholder="Todos los contratantes"
           soloActivos={false}
           value={filtros.cliente || null}
           onChange={(cliente) => cambiar({ cliente })}
-          w={{ base: "100%", sm: 280 }}
+          w={{ base: "100%", sm: 290 }}
         />
         <CampoFecha
           label="Desde"
           value={filtros.desde || null}
           onChange={(desde) => cambiar({ desde })}
-          w={150}
+          w={140}
         />
         <CampoFecha
           label="Hasta"
           value={filtros.hasta || null}
           onChange={(hasta) => cambiar({ hasta })}
-          w={150}
+          w={140}
+        />
+      </Group>
+      <Group gap="sm" justify="space-between" wrap="wrap">
+        <PestanasEstado
+          etiqueta="Comprobantes que cuentan"
+          valor={filtros.todas === "si" ? "si" : ""}
+          alCambiar={(valor) => cambiar({ todas: valor || null })}
+          opciones={[
+            { valor: "", etiqueta: "Solo canceladas" },
+            { valor: "si", etiqueta: "Incluir pendientes" },
+          ]}
         />
         <SegmentedControl
           value={parametros.orden}
@@ -174,43 +258,28 @@ export function PaginaExperiencia() {
           ]}
           aria-label="Orden"
         />
-        <Switch
-          label="Incluir no canceladas"
-          checked={filtros.todas === "si"}
-          onChange={(e) => cambiar({ todas: e.currentTarget.checked ? "si" : null })}
-        />
       </Group>
       {consulta.data && (
-        <Card>
-          <DatosDetalle
-            columnas={3}
-            datos={[
-              {
-                etiqueta: "Periodo",
-                valor: `${formatearFecha(consulta.data.desde)} al ${formatearFecha(consulta.data.hasta)}`,
-              },
-              { etiqueta: "Comprobantes", valor: formatearEntero(consulta.data.cantidad) },
-              {
-                etiqueta: "Monto acreditable",
-                valor: (
-                  <Text fw={700} fz="lg">
-                    {formatearMoneda(consulta.data.total_soles)}
-                  </Text>
-                ),
-              },
-            ]}
-          />
-        </Card>
+        <ResumenExperiencia datos={consulta.data} soloCanceladas={parametros.solo_canceladas} />
       )}
       <TablaDatos
         etiqueta="Experiencia"
         columnas={COLUMNAS}
-        filas={consulta.data?.filas}
+        filas={consulta.data?.filas.slice(desplazamiento, desplazamiento + limite)}
         claveFila={(f) => f.id_comprobante}
         cargando={consulta.isPending}
         error={consulta.error}
         alReintentar={() => void consulta.refetch()}
         vacio="Sin comprobantes con estos filtros."
+        paginacion={
+          consulta.data && {
+            total: consulta.data.filas.length,
+            limite,
+            desplazamiento,
+            alCambiar: irADesplazamiento,
+            alCambiarLimite: cambiarLimite,
+          }
+        }
       />
     </Pagina>
   );

@@ -145,8 +145,10 @@ export const variablesCss: CSSVariablesResolver = () => ({
   variables: {
     "--gm-color-hoja": COLORES_MARCA.hoja,
   },
-  // Series de los gráficos: verde GM y azul, validadas para daltonismo (ΔE CVD ≥ 18) y
-  // contraste ≥ 3:1 sobre la tarjeta de cada modo (blanco / #1C2837).
+  // Series de los gráficos, validadas con el validador de dataviz sobre la tarjeta de cada modo
+  // (blanco / #1C2837): verde GM (cobrado) frente a índigo (facturado neto), ΔE CVD ≥ 16.9 y
+  // contraste ≥ 3:1; y los tres niveles de la antigüedad de cartera (al día, atraso de hasta 90
+  // días y atraso mayor), que el eje y la leyenda nombran siempre (el color nunca va solo).
   light: {
     ...Object.fromEntries(
       Object.entries(TEXTO_LIGERO_LEGIBLE).map(([color, valor]) => [
@@ -164,6 +166,10 @@ export const variablesCss: CSSVariablesResolver = () => ({
     "--gm-vidrio": "rgba(255, 255, 255, 0.78)",
     "--gm-serie-1": "#007F60",
     "--gm-serie-2": "#2A78D6",
+    "--gm-serie-neto": "#5B5FC7",
+    "--gm-tramo-al-dia": "#2F9E78",
+    "--gm-tramo-atraso": "#D3961C",
+    "--gm-tramo-grave": "#D04A4A",
   },
   dark: {
     "--gm-lateral-fondo": "#151F2B",
@@ -173,5 +179,9 @@ export const variablesCss: CSSVariablesResolver = () => ({
     "--gm-vidrio": "rgba(28, 40, 55, 0.78)",
     "--gm-serie-1": "#1F9E78",
     "--gm-serie-2": "#3987E5",
+    "--gm-serie-neto": "#8A8FF0",
+    "--gm-tramo-al-dia": "#3DB389",
+    "--gm-tramo-atraso": "#C99230",
+    "--gm-tramo-grave": "#EA5A6E",
   },
 });

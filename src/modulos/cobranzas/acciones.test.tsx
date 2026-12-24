@@ -111,11 +111,16 @@ describe("Acciones de conciliación bancaria", () => {
     );
     const { usuario } = renderizarApp("/cobranzas/conciliacion?vista=abonos");
 
+    // Acciones visibles en cada fila, nombradas por el abono al que se aplican.
+    const nombres = new Map<string, (op: string) => string>([
+      ["No es cobranza", (op) => `Marcar el abono ${op} como no cobranza`],
+      ["Conciliar con un depósito", (op) => `Conciliar el abono ${op} con un depósito`],
+      ["Registrar como depósito", (op) => `Registrar el abono ${op} como depósito`],
+      ["Reabrir", (op) => `Reabrir el abono ${op}`],
+    ]);
     const abrir = async (operacion: string, opcion: string) => {
-      await usuario.click(
-        await screen.findByRole("button", { name: `Acciones del abono ${operacion}` }),
-      );
-      await usuario.click(await screen.findByRole("menuitem", { name: opcion }));
+      const nombre = nombres.get(opcion)?.(operacion) ?? opcion;
+      await usuario.click(await screen.findByRole("button", { name: nombre }));
       return screen.findByRole("dialog");
     };
 
@@ -259,19 +264,17 @@ describe("Acciones sobre depósitos y ajustes", () => {
     const { usuario } = renderizarApp("/cobranzas/ajustes");
 
     await usuario.click(
-      await screen.findByRole("button", { name: "Acciones del ajuste de E001-00000325" }),
+      await screen.findByRole("button", { name: "Rechazar el ajuste de E001-00000325" }),
     );
-    await usuario.click(await screen.findByRole("menuitem", { name: "Rechazar" }));
     let dialogo = await screen.findByRole("dialog");
     await usuario.type(within(dialogo).getByRole("textbox", { name: /Motivo/ }), "No corresponde");
     await usuario.click(within(dialogo).getByRole("button", { name: "Rechazar" }));
     await waitFor(() => expect(llamadas.rechazar).toEqual([{ motivo: "No corresponde" }]));
 
-    await usuario.click(screen.getByRole("radio", { name: "Aprobados" }));
+    await usuario.click(screen.getByRole("radio", { name: /^Aprobados/ }));
     await usuario.click(
-      await screen.findByRole("button", { name: "Acciones del ajuste de E001-00000330" }),
+      await screen.findByRole("button", { name: "Anular el ajuste de E001-00000330" }),
     );
-    await usuario.click(await screen.findByRole("menuitem", { name: "Anular" }));
     dialogo = await screen.findByRole("dialog");
     await usuario.type(
       within(dialogo).getByRole("textbox", { name: /Motivo/ }),
@@ -308,13 +311,29 @@ describe("Acciones sobre depósitos y ajustes", () => {
     );
     const { usuario } = renderizarApp("/cobranzas/facturas");
 
-    expect(await screen.findByText("En tolerancia")).toBeInTheDocument();
-    expect(consultas[0]).toContain("con_saldo=true");
-    await usuario.click(screen.getByRole("switch", { name: "Incluir pagadas" }));
-    await waitFor(() => expect(consultas.at(-1)).not.toContain("con_saldo"));
+    // La vista «Con saldo» trae toda la cartera viva y oculta, por defecto, lo que está en
+    // tolerancia: los indicadores la cuentan aparte.
+    expect(
+      await screen.findByText("No hay facturas con saldo con estos filtros."),
+    ).toBeInTheDocument();
+    expect(consultas.some((c) => c.includes("con_saldo=true") && c.includes("limite=100"))).toBe(
+      true,
+    );
+    expect(screen.getByRole("button", { name: /En tolerancia/ })).toHaveTextContent("1");
+    await usuario.click(screen.getByRole("checkbox", { name: "Ocultar en tolerancia (1)" }));
+    const tabla = await screen.findByRole("table", { name: "Facturas por cobrar" });
+    expect(await within(tabla).findByText("E001-00000325")).toBeInTheDocument();
+    expect(within(tabla).getByText("En tolerancia")).toBeInTheDocument();
+
+    const consultasPrevias = consultas.length;
+    await usuario.click(screen.getByRole("radio", { name: /^Todas las facturas/ }));
+    await waitFor(() =>
+      expect(consultas.slice(consultasPrevias).some((c) => !c.includes("con_saldo"))).toBe(true),
+    );
 
     await usuario.click(screen.getByRole("link", { name: "Depósitos" }));
-    expect(await screen.findByText("Op. 0099999 · Transferencia")).toBeInTheDocument();
+    const operacion = await screen.findByText("Op. 0099999");
+    expect(operacion.parentElement).toHaveTextContent("Op. 0099999 · Transferencia");
     expect(screen.queryByRole("button", { name: "Registrar depósito" })).not.toBeInTheDocument();
   });
 });

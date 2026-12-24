@@ -16,7 +16,7 @@ describe("Menú por rol", () => {
   it("Gerencia ve los reportes gerenciales y la auditoría, no la administración", () => {
     const visibles = etiquetas("GERENCIA");
     expect(visibles).toEqual(
-      expect.arrayContaining(["Experiencia", "Resumen gerencial", "Auditoría"]),
+      expect.arrayContaining(["Experiencia acreditada", "Resumen gerencial", "Auditoría"]),
     );
     expect(visibles).not.toContain("Usuarios y roles");
     expect(visibles).not.toContain("Parámetros");
@@ -26,7 +26,7 @@ describe("Menú por rol", () => {
     const visibles = etiquetas("VENTAS");
     expect(visibles).toEqual(expect.arrayContaining(["Clientes", "Emisión", "Cuentas por cobrar"]));
     expect(visibles).not.toContain("Detracciones");
-    expect(visibles).not.toContain("Experiencia");
+    expect(visibles).not.toContain("Experiencia acreditada");
   });
 
   it("no deja secciones vacías", () => {

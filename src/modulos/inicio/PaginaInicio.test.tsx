@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { perfilDe } from "@/pruebas/datos";
 import { renderizarApp } from "@/pruebas/renderizar";
 import { manejadoresSesion, problema, servidor } from "@/pruebas/servidor";
+import { hoyEnLima } from "@/utilidades/formato";
 
 const tramos = {
   por_vencer: "1000.00",
@@ -71,18 +72,48 @@ describe("Tablero de inicio", () => {
     );
     const { usuario } = renderizarApp("/");
 
-    expect(await screen.findByText("S/ 125,000.50")).toBeInTheDocument();
-    expect(screen.getByText("S/ 98,000.25")).toBeInTheDocument();
-    expect(screen.getByText("S/ 1,750.00")).toBeInTheDocument();
-    expect(screen.getByText("USD 300.00")).toBeInTheDocument();
-    expect(screen.getByText(/S\/ 1,444.00 por depositar/)).toBeInTheDocument();
+    // El tablero abre en el año en curso.
+    const anio = hoyEnLima().slice(0, 4);
+    // Los indicadores llevan a la vista que explica cada cifra.
+    const facturado = await screen.findByRole("link", { name: new RegExp(`Facturado ${anio}`) });
+    expect(facturado).toHaveTextContent("S/ 125,000.50");
+    expect(facturado).toHaveAttribute("href", `/comprobantes?anio=${anio}`);
+    const cobrado = screen.getByRole("link", { name: new RegExp(`Cobrado ${anio}`) });
+    expect(cobrado).toHaveTextContent("S/ 98,000.25");
+    expect(cobrado).toHaveTextContent("81.7 % de lo facturado neto");
+    expect(cobrado).toHaveAttribute(
+      "href",
+      `/cobranzas/depositos?desde=${anio}-01-01&hasta=${anio}-12-31`,
+    );
+    const cartera = screen.getByRole("link", { name: /Cartera por cobrar/ });
+    expect(cartera).toHaveTextContent("S/ 1,750.00");
+    expect(cartera).toHaveTextContent("USD 300.00");
+    // Singular y plural.
+    expect(cartera).toHaveTextContent("4 facturas · vencido S/ 750.00");
+    expect(cartera).toHaveTextContent("1 factura · vencido USD 0.00");
+    const detracciones = screen.getByRole("link", { name: /Detracciones vencidas/ });
+    expect(detracciones).toHaveTextContent("S/ 1,444.00 por depositar · 1 autodetracción");
+    expect(detracciones).toHaveAttribute("href", "/detracciones?vista=vencimientos");
+    expect(within(detracciones).getByText("Actual")).toBeInTheDocument();
 
-    // Cada gráfico ofrece su tabla equivalente.
+    // La base del gráfico por línea queda dicha: valor de venta, sin IGV.
+    expect(screen.getByText(/Valor de venta \(sin IGV\)/)).toBeInTheDocument();
+
+    // Cada gráfico ofrece su tabla equivalente, con la fila de total.
     const lineas = screen.getByText("Por línea de servicio").closest("div.mantine-Card-root");
     await usuario.click(within(lineas as HTMLElement).getByText("Tabla"));
     const tabla = within(lineas as HTMLElement).getByRole("table");
     expect(within(tabla).getByText("PAC")).toBeInTheDocument();
     expect(within(tabla).getByText("80.0 %")).toBeInTheDocument();
+    expect(within(tabla).getByText("Total")).toBeInTheDocument();
+    expect(within(tabla).getByText("S/ 100,000.00")).toBeInTheDocument();
+
+    const mensual = screen
+      .getByText(`Facturación y cobranza ${anio}`)
+      .closest("div.mantine-Card-root");
+    await usuario.click(within(mensual as HTMLElement).getByText("Tabla"));
+    const filas = within(within(mensual as HTMLElement).getByRole("table")).getAllByRole("row");
+    expect(filas.at(-1)).toHaveTextContent("Total3S/ 11,800.00S/ 5,000.0042.4 %");
   });
 
   it("Contabilidad ve la cartera y las alertas de detracciones", async () => {

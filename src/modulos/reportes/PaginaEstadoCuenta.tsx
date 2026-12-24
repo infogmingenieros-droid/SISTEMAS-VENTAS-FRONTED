@@ -1,17 +1,32 @@
-import { Alert, Badge, Card, Group, SegmentedControl, Table, Text } from "@mantine/core";
-import { IconInfoCircle } from "@tabler/icons-react";
+import {
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Card,
+  Group,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Table,
+  Text,
+} from "@mantine/core";
+import { IconArrowRight, IconInfoCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { api, resultado } from "@/api/cliente";
-import type { MovimientoCuenta } from "@/api/esquema";
+import type { EstadoDeCuenta, MovimientoCuenta } from "@/api/esquema";
+import { AtajosPeriodo, rangoDe } from "@/diseno/AtajosPeriodo";
 import { CampoFecha, SelectorCliente } from "@/diseno/campos";
-import { DatosDetalle } from "@/diseno/DatosDetalle";
 import { ErrorDeCarga } from "@/diseno/ErrorDeCarga";
 import { useFiltrosUrl } from "@/diseno/filtros";
 import { Pagina } from "@/diseno/Pagina";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import { TextoRecortado } from "@/diseno/TextoRecortado";
 import { BotonesDescarga } from "@/modulos/reportes/descargar";
-import { formatearFecha, formatearMoneda } from "@/utilidades/formato";
+import { usePermisos } from "@/sesion/permisos";
+import { comparar } from "@/utilidades/decimal";
+import { formatearFecha, formatearMoneda, hoyEnLima } from "@/utilidades/formato";
 
 const TIPOS: Record<string, { etiqueta: string; color: string }> = {
   FACTURA: { etiqueta: "Factura", color: "verde" },
@@ -21,17 +36,117 @@ const TIPOS: Record<string, { etiqueta: string; color: string }> = {
   AJUSTE: { etiqueta: "Ajuste", color: "gray" },
 };
 
+/** Una cifra del resumen: etiqueta, monto y, si se indica, un color semántico. */
+function Cifra({
+  etiqueta,
+  valor,
+  detalle,
+  color,
+  destacada = false,
+}: {
+  etiqueta: string;
+  valor: string;
+  detalle?: string;
+  color?: string;
+  destacada?: boolean;
+}) {
+  return (
+    <div className={destacada ? "gm-cifra-destacada" : undefined}>
+      <Text size="xs" c="dimmed" fw={600} tt="uppercase" lts={0.4}>
+        {etiqueta}
+      </Text>
+      <Text fz={destacada ? 26 : 20} fw={700} ff="heading" c={color} className="gm-numero" mt={2}>
+        {valor}
+      </Text>
+      {detalle && (
+        <Text size="xs" c="dimmed">
+          {detalle}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/** Resumen del periodo: saldo inicial + cargos − abonos = saldo final (con color semántico). */
+function ResumenCuenta({
+  datos,
+  moneda,
+  enlaceCliente,
+}: {
+  datos: EstadoDeCuenta;
+  moneda: string;
+  enlaceCliente?: string;
+}) {
+  const m = (valor: string) => formatearMoneda(valor, moneda);
+  const signo = comparar(datos.saldo_final, 0);
+  const final =
+    signo === 1
+      ? { color: "red", detalle: "Por cobrar al cliente" }
+      : signo === -1
+        ? { color: "blue", detalle: "A favor del cliente" }
+        : { color: "verde", detalle: "Sin saldo pendiente" };
+  return (
+    <Card>
+      <Group justify="space-between" align="flex-start" mb="md" gap="sm">
+        <div>
+          <Text fw={600}>{datos.cliente_razon_social}</Text>
+          <Text size="sm" c="dimmed">
+            RUC {datos.cliente_numero_documento} · del {formatearFecha(datos.desde)} al{" "}
+            {formatearFecha(datos.hasta)} · {moneda === "USD" ? "dólares" : "soles"}
+          </Text>
+        </div>
+        {enlaceCliente && (
+          <Button
+            component={Link}
+            to={enlaceCliente}
+            variant="light"
+            size="xs"
+            rightSection={<IconArrowRight size={14} />}
+          >
+            Ver ficha del cliente
+          </Button>
+        )}
+      </Group>
+      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg" verticalSpacing="md">
+        <Cifra
+          etiqueta="Saldo inicial"
+          valor={m(datos.saldo_inicial)}
+          detalle="Antes del periodo"
+        />
+        <Cifra etiqueta="Cargos" valor={`+ ${m(datos.total_cargos)}`} detalle="Aumentan el saldo" />
+        <Cifra etiqueta="Abonos" valor={`− ${m(datos.total_abonos)}`} detalle="Reducen el saldo" />
+        <Cifra
+          etiqueta="Saldo final"
+          valor={m(datos.saldo_final)}
+          detalle={final.detalle}
+          color={final.color}
+          destacada
+        />
+      </SimpleGrid>
+      {comparar(datos.detraccion_por_depositar, 0) === 1 && (
+        <Alert color="orange" variant="light" mt="md" icon={<IconInfoCircle />}>
+          Detracción por depositar del cliente:{" "}
+          <strong className="gm-numero">
+            {formatearMoneda(datos.detraccion_por_depositar, "PEN")}
+          </strong>{" "}
+          (se deposita en el Banco de la Nación; no forma parte del saldo).
+        </Alert>
+      )}
+    </Card>
+  );
+}
+
 /** Estado de cuenta de un cliente: cargos, abonos y saldo, con la detracción por depositar. */
 export function PaginaEstadoCuenta() {
+  const { tiene } = usePermisos();
   const { filtros, cambiar } = useFiltrosUrl(["cliente", "moneda", "desde", "hasta"] as const);
   const moneda = filtros.moneda || "PEN";
   const idCliente = filtros.cliente ? Number(filtros.cliente) : null;
-  const parametros = {
-    id_contratante: idCliente ?? undefined,
-    moneda,
-    desde: filtros.desde || undefined,
-    hasta: filtros.hasta || undefined,
-  };
+  // Mismo periodo por defecto que el backend (del 1 de enero a hoy), visible en los campos.
+  const porDefecto = rangoDe("este-anio");
+  const desde = filtros.desde || porDefecto.desde;
+  const hasta = filtros.hasta || porDefecto.hasta;
+  const parametros = { id_contratante: idCliente ?? undefined, moneda, desde, hasta };
   const consulta = useQuery({
     queryKey: ["reportes", "estado-de-cuenta", parametros],
     queryFn: ({ signal }) =>
@@ -49,7 +164,7 @@ export function PaginaEstadoCuenta() {
     {
       clave: "tipo",
       titulo: "Tipo",
-      ancho: 140,
+      ancho: 160,
       celda: (x) => (
         <Badge variant="light" radius="sm" color={TIPOS[x.tipo]?.color ?? "gray"}>
           {TIPOS[x.tipo]?.etiqueta ?? x.tipo}
@@ -73,14 +188,14 @@ export function PaginaEstadoCuenta() {
       titulo: "Cargo",
       numerica: true,
       ancho: 130,
-      celda: (x) => (Number(x.cargo) ? m(x.cargo) : ""),
+      celda: (x) => (comparar(x.cargo, 0) ? m(x.cargo) : ""),
     },
     {
       clave: "abono",
       titulo: "Abono",
       numerica: true,
       ancho: 130,
-      celda: (x) => (Number(x.abono) ? m(x.abono) : ""),
+      celda: (x) => (comparar(x.abono, 0) ? m(x.abono) : ""),
     },
     {
       clave: "saldo",
@@ -88,7 +203,7 @@ export function PaginaEstadoCuenta() {
       numerica: true,
       ancho: 140,
       celda: (x) => (
-        <Text size="sm" fw={600}>
+        <Text size="sm" fw={600} className="gm-numero">
           {m(x.saldo)}
         </Text>
       ),
@@ -114,29 +229,52 @@ export function PaginaEstadoCuenta() {
           soloActivos={false}
           value={filtros.cliente || null}
           onChange={(cliente) => cambiar({ cliente })}
-          w={{ base: "100%", sm: 320 }}
+          w={{ base: "100%", sm: 300 }}
         />
-        <SegmentedControl
-          value={moneda}
-          onChange={(valor) => cambiar({ moneda: valor === "PEN" ? null : valor })}
-          data={[
-            { value: "PEN", label: "Soles" },
-            { value: "USD", label: "Dólares" },
-          ]}
-          aria-label="Moneda"
-        />
+        <Stack gap={4}>
+          <Text component="span" size="sm" fw={500} aria-hidden>
+            Moneda
+          </Text>
+          <SegmentedControl
+            value={moneda}
+            onChange={(valor) => cambiar({ moneda: valor === "PEN" ? null : valor })}
+            data={[
+              { value: "PEN", label: "Soles" },
+              { value: "USD", label: "Dólares" },
+            ]}
+            aria-label="Moneda"
+          />
+        </Stack>
         <CampoFecha
           label="Desde"
-          value={filtros.desde || null}
-          onChange={(desde) => cambiar({ desde })}
-          w={150}
+          clearable={false}
+          maxDate={hasta}
+          value={desde}
+          onChange={(valor) => cambiar({ desde: valor })}
+          w={140}
         />
         <CampoFecha
           label="Hasta"
-          value={filtros.hasta || null}
-          onChange={(hasta) => cambiar({ hasta })}
-          w={150}
+          clearable={false}
+          maxDate={hoyEnLima()}
+          value={hasta}
+          onChange={(valor) => cambiar({ hasta: valor })}
+          w={140}
         />
+        <Box pb={6}>
+          <AtajosPeriodo
+            atajos={["este-anio", "ultimos-90", "historico"]}
+            desde={desde}
+            hasta={hasta}
+            alElegir={(rango) =>
+              cambiar(
+                rango.desde === porDefecto.desde && rango.hasta === porDefecto.hasta
+                  ? { desde: null, hasta: null }
+                  : rango,
+              )
+            }
+          />
+        </Box>
       </Group>
       {idCliente === null && (
         <Alert color="blue" icon={<IconInfoCircle />}>
@@ -148,30 +286,13 @@ export function PaginaEstadoCuenta() {
       )}
       {consulta.data && (
         <>
-          <Card>
-            <DatosDetalle
-              columnas={5}
-              datos={[
-                {
-                  etiqueta: "Periodo",
-                  valor: `${formatearFecha(consulta.data.desde)} al ${formatearFecha(consulta.data.hasta)}`,
-                },
-                { etiqueta: "Saldo inicial", valor: m(consulta.data.saldo_inicial) },
-                { etiqueta: "Cargos", valor: m(consulta.data.total_cargos) },
-                { etiqueta: "Abonos", valor: m(consulta.data.total_abonos) },
-                {
-                  etiqueta: "Saldo final",
-                  valor: <Text fw={700}>{m(consulta.data.saldo_final)}</Text>,
-                },
-              ]}
-            />
-            {Number(consulta.data.detraccion_por_depositar) > 0 && (
-              <Text size="sm" c="orange" mt="sm">
-                Detracción por depositar del cliente:{" "}
-                {formatearMoneda(consulta.data.detraccion_por_depositar, "PEN")}
-              </Text>
-            )}
-          </Card>
+          <ResumenCuenta
+            datos={consulta.data}
+            moneda={moneda}
+            enlaceCliente={
+              tiene("clientes:leer") ? `/clientes/${consulta.data.id_contratante}` : undefined
+            }
+          />
           <TablaDatos
             etiqueta="Movimientos del estado de cuenta"
             columnas={columnas}
@@ -189,11 +310,15 @@ export function PaginaEstadoCuenta() {
                 <Table.Tbody>
                   {consulta.data.pendientes.map((p) => (
                     <Table.Tr key={p.numero_comprobante}>
-                      <Table.Td fw={600}>{p.numero_comprobante}</Table.Td>
+                      <Table.Td fw={600} className="gm-numero">
+                        {p.numero_comprobante}
+                      </Table.Td>
                       <Table.Td>{formatearFecha(p.fecha_emision)}</Table.Td>
-                      <Table.Td style={{ textAlign: "right" }}>{m(p.saldo)}</Table.Td>
-                      <Table.Td style={{ textAlign: "right" }}>
-                        {Number(p.detraccion_por_depositar) > 0
+                      <Table.Td style={{ textAlign: "right" }} className="gm-numero">
+                        {m(p.saldo)}
+                      </Table.Td>
+                      <Table.Td style={{ textAlign: "right" }} className="gm-numero">
+                        {comparar(p.detraccion_por_depositar, 0) === 1
                           ? `+ detracción ${formatearMoneda(p.detraccion_por_depositar, "PEN")}`
                           : ""}
                       </Table.Td>

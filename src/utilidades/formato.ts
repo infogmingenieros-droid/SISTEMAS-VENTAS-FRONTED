@@ -3,6 +3,8 @@
  * dólares (código ISO 4217, como en la representación impresa de SUNAT). Los montos llegan del backend como texto decimal exacto («1180.00»): para
  * mostrarlos basta convertirlos a número; los CÁLCULOS de dinero nunca se hacen con `number`.
  */
+import { dividir, multiplicar } from "@/utilidades/decimal";
+
 const SIMBOLOS: Record<string, string> = { PEN: "S/", USD: "USD" };
 const ZONA_PERU = "America/Lima";
 
@@ -15,6 +17,10 @@ const numeroCompacto = new Intl.NumberFormat("es-PE", {
   maximumFractionDigits: 1,
 });
 const numeroEntero = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 0 });
+const numeroUnDecimal = new Intl.NumberFormat("es-PE", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 function aNumero(valor: string | number | null | undefined): number | null {
   if (valor === null || valor === undefined || valor === "") {
@@ -56,6 +62,35 @@ export function formatearMonedaCompacta(
 
 export function formatearEntero(valor: number): string {
   return numeroEntero.format(valor);
+}
+
+/** «1 factura», «55 facturas» (el plural por defecto agrega «s»). */
+export function plural(cantidad: number, singular: string, varias = `${singular}s`): string {
+  return `${formatearEntero(cantidad)} ${cantidad === 1 ? singular : varias}`;
+}
+
+/**
+ * Proporción de `parte` sobre `total` con un decimal: «83.6 %» (espacio no separable). Calculada
+ * en decimal exacto; sin total (cero o vacío) devuelve «—».
+ */
+export function formatearPorcentaje(
+  parte: string | number | null | undefined,
+  total: string | number | null | undefined,
+): string {
+  const proporcion = proporcionDe(parte, total);
+  return proporcion === null ? "—" : `${numeroUnDecimal.format(proporcion)}\u00a0%`;
+}
+
+/** Proporción en por ciento (0–100+) para dibujar barras; null si no hay total. */
+export function proporcionDe(
+  parte: string | number | null | undefined,
+  total: string | number | null | undefined,
+): number | null {
+  if (parte === null || parte === undefined || total === null || total === undefined) {
+    return null;
+  }
+  const cociente = dividir(multiplicar(parte, 100, 4) ?? "", total, 1);
+  return cociente === null ? null : Number(cociente);
 }
 
 /** Fecha del backend («2026-11-23», sin zona) a «23/11/2026», sin pasar por Date. */

@@ -184,6 +184,49 @@ describe("Reportes", () => {
     expect(crearEnlace).toHaveBeenCalledWith(expect.any(Blob));
     expect(consultas.at(-1)).toContain("formato=xlsx");
     expect(consultas.at(-1)).toContain("agrupar=FACTURA");
+    // Cambiar la agrupación no vuelve a consultar: el JSON trae clientes y facturas.
+    expect(
+      consultas.filter((c) => c.includes("formato=json")).every((c) => !c.includes("agrupar")),
+    ).toBe(true);
+  });
+
+  it("cuentas por cobrar: indicadores y exclusión de las diferencias en tolerancia", async () => {
+    const tolerada = {
+      ...CARTERA.facturas[0],
+      id_comprobante: 901,
+      numero_comprobante: "E001-00000321",
+      saldo: "0.01",
+      vencido: "0.01",
+    };
+    servidor.use(
+      http.get("*/api/v1/reportes/cuentas-por-cobrar", () =>
+        HttpResponse.json({ ...CARTERA, facturas: [...CARTERA.facturas, tolerada] }),
+      ),
+      http.get("*/api/v1/parametros", () =>
+        HttpResponse.json([
+          {
+            codigo: "TOLERANCIA_CONTABILIDAD_PEN",
+            valor: "5.00",
+            moneda: "PEN",
+            descripcion: "Tolerancia",
+            actualizado_en: "2026-01-01T00:00:00Z",
+          },
+        ]),
+      ),
+      ...manejadoresSesion(perfilDe("CONTABILIDAD")),
+    );
+    const { usuario } = renderizarApp("/reportes/cuentas-por-cobrar?agrupar=FACTURA");
+
+    expect(await screen.findByText("Total por cobrar")).toBeInTheDocument();
+    expect(screen.getByText("Clientes con saldo")).toBeInTheDocument();
+    expect(screen.getByText("100.0 % del saldo en soles")).toBeInTheDocument();
+    const tabla = await screen.findByRole("table", { name: "Cartera por factura" });
+    expect(await within(tabla).findByText("E001-00000321")).toBeInTheDocument();
+    await usuario.click(
+      screen.getByRole("checkbox", { name: /Excluir las diferencias en tolerancia \(1 factura\)/ }),
+    );
+    await waitFor(() => expect(within(tabla).queryByText("E001-00000321")).not.toBeInTheDocument());
+    expect(within(tabla).getByText("E001-00000324")).toBeInTheDocument();
   });
 
   it("estado de cuenta: pide el cliente antes de consultar", async () => {
@@ -213,8 +256,9 @@ describe("Reportes", () => {
     });
     expect(await within(movimientos).findByText("Op. 0012345")).toBeInTheDocument();
     expect(
-      screen.getByText("Detracción por depositar del cliente: S/ 1,416.00"),
-    ).toBeInTheDocument();
+      screen.getByText(/Detracción por depositar del cliente/).closest("div.mantine-Alert-root"),
+    ).toHaveTextContent("Detracción por depositar del cliente: S/ 1,416.00");
+    expect(screen.getByRole("link", { name: "Ver ficha del cliente" })).toBeInTheDocument();
     const pendientes = screen.getByRole("table", { name: "Facturas pendientes" });
     expect(within(pendientes).getByText("+ detracción S/ 1,416.00")).toBeInTheDocument();
   });
@@ -248,8 +292,20 @@ describe("Reportes", () => {
     );
     const { usuario } = renderizarApp("/reportes/experiencia");
 
+    expect(
+      await screen.findByRole("heading", { name: "Experiencia del postor" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText("10/09/2025")).toBeInTheDocument();
     expect(screen.getByText("Saldo S/ 1,200.00")).toBeInTheDocument();
+    expect(screen.getByText("Monto acreditable")).toBeInTheDocument();
+    const consultas: string[] = [];
+    servidor.events.on("request:start", ({ request }) => {
+      if (request.url.includes("/reportes/experiencia")) consultas.push(request.url);
+    });
+    await usuario.click(screen.getByRole("radio", { name: "Incluir pendientes" }));
+    await waitFor(() => expect(consultas.at(-1)).toContain("solo_canceladas=false"));
+    expect(await screen.findByText("1 pendiente de cancelación")).toBeInTheDocument();
+    servidor.events.removeAllListeners();
     expect(screen.getAllByText("S/ 50,000.00").length).toBeGreaterThan(0);
     await usuario.click(screen.getByRole("button", { name: "PDF" }));
     expect(await screen.findByText("No se pudo generar el reporte")).toBeInTheDocument();
@@ -274,7 +330,12 @@ describe("Reportes", () => {
     );
     renderizarApp("/reportes/resumen-gerencial");
 
-    expect(await screen.findByText("S/ 100.00")).toBeInTheDocument();
+    expect((await screen.findAllByText("S/ 100.00")).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "PDF" })).toBeEnabled();
+    // En la página del reporte, el título y el año van en el encabezado (sin repetirse) y no
+    // hay acceso «Ver reporte» a la misma página.
+    expect(screen.getAllByRole("heading", { name: "Resumen gerencial" })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "Ver reporte" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Año" })).toBeInTheDocument();
   });
 });
