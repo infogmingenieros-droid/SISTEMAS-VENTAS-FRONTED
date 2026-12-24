@@ -172,6 +172,12 @@ export const variablesCss: CSSVariablesResolver = () => ({
     "--gm-tramo-grave": "#D04A4A",
   },
   dark: {
+    // Gris «light» (insignias neutras como «Del sistema», «Histórica», íconos): el tono de
+    // Mantine queda casi negro sobre las tarjetas marino; un velo claro con texto gris claro
+    // (≥ 7:1) se lee como neutro.
+    "--mantine-color-gray-light": "rgba(255, 255, 255, 0.08)",
+    "--mantine-color-gray-light-hover": "rgba(255, 255, 255, 0.12)",
+    "--mantine-color-gray-light-color": "#C9D1DB",
     "--gm-lateral-fondo": "#151F2B",
     "--gm-lateral-borde": "rgba(255, 255, 255, 0.06)",
     "--gm-pagina-fondo": "#18222F",

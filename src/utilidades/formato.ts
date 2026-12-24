@@ -64,6 +64,17 @@ export function formatearEntero(valor: number): string {
   return numeroEntero.format(valor);
 }
 
+const numeroDecimal = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 4 });
+
+/** Decimal de la API sin ceros sobrantes («12.00» → «12», «2.5000» → «2.5»), con miles. */
+export function formatearDecimal(valor: string | number | null | undefined): string {
+  if (valor === null || valor === undefined || valor === "") {
+    return "—";
+  }
+  const numero = Number(valor);
+  return Number.isFinite(numero) ? numeroDecimal.format(numero) : String(valor);
+}
+
 /** «1 factura», «55 facturas» (el plural por defecto agrega «s»). */
 export function plural(cantidad: number, singular: string, varias = `${singular}s`): string {
   return `${formatearEntero(cantidad)} ${cantidad === 1 ? singular : varias}`;
@@ -91,6 +102,49 @@ export function proporcionDe(
   }
   const cociente = dividir(multiplicar(parte, 100, 4) ?? "", total, 1);
   return cociente === null ? null : Number(cociente);
+}
+
+/** Palabras que las claves técnicas escriben sin tilde (y «anio», por la ñ). */
+const TILDES: Record<string, string> = {
+  anio: "año",
+  anios: "años",
+  aplicacion: "aplicación",
+  codigo: "código",
+  conciliacion: "conciliación",
+  credito: "crédito",
+  deposito: "depósito",
+  descripcion: "descripción",
+  detraccion: "detracción",
+  direccion: "dirección",
+  emision: "emisión",
+  maximo: "máximo",
+  migracion: "migración",
+  minimo: "mínimo",
+  numero: "número",
+  operacion: "operación",
+  razon: "razón",
+  reutilizacion: "reutilización",
+  sesion: "sesión",
+  telefono: "teléfono",
+  ultimo: "último",
+  linea: "línea",
+  version: "versión",
+};
+
+/**
+ * Clave técnica legible para una persona: «DETRACCION_MONTO_MINIMO» → «Detracción monto mínimo»,
+ * «nombre_empresa» → «Nombre empresa». Respaldo para claves sin nombre propio en la interfaz.
+ */
+export function textoLegible(clave: string): string {
+  const texto = clave
+    .split(/[_\s:.-]+/)
+    .filter(Boolean)
+    .map((palabra) => {
+      const minuscula = palabra.toLowerCase();
+      return TILDES[minuscula] ?? minuscula;
+    })
+    .join(" ");
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 /** Fecha del backend («2026-11-23», sin zona) a «23/11/2026», sin pasar por Date. */

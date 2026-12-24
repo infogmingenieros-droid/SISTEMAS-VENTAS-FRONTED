@@ -1,18 +1,36 @@
-import { Alert, Button, Checkbox, Group, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  Checkbox,
+  Collapse,
+  Group,
+  Paper,
+  SimpleGrid,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
+import { IconChevronDown } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
 import type { Permiso, UsuarioDetalle } from "@/api/esquema";
 import { cambiosDe, erroresPorCampo } from "@/diseno/formularios";
+import { PieDialogo } from "@/diseno/PieDialogo";
 import {
   CampoClaveTemporal,
   CasillasPermisos,
   CasillasRoles,
 } from "@/modulos/administracion/campos";
 import { generarClaveTemporal } from "@/modulos/administracion/consultas";
+
+const ROL_PRACTICANTE = "PRACTICANTE";
 
 const correo = z
   .string()
@@ -24,6 +42,77 @@ const nombre = z
   .trim()
   .min(3, { error: "Ingrese el nombre completo." })
   .max(150, { error: "Máximo 150 caracteres." });
+
+/**
+ * Permisos individuales de lectura, plegados: se despliegan solos al elegir el rol Practicante
+ * (que no tiene permisos propios) o si ya hay alguno marcado; para los demás roles quedan como
+ * ajuste avanzado, a un clic.
+ */
+export function PermisosIndividuales({
+  roles,
+  value,
+  onChange,
+  enTarjeta = false,
+  pie,
+}: {
+  roles: readonly string[];
+  value: string[];
+  onChange: (permisos: string[]) => void;
+  /** En la ficha del usuario: tarjeta con título de sección (en el alta, un recuadro). */
+  enTarjeta?: boolean;
+  /** Acciones bajo las casillas (guardar), visibles solo con la sección desplegada. */
+  pie?: ReactNode;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const necesarios = roles.includes(ROL_PRACTICANTE);
+  const visible = necesarios || abierto || value.length > 0;
+  const Contenedor = enTarjeta ? Card : Paper;
+  return (
+    <Contenedor withBorder radius="md" p={enTarjeta ? "lg" : "md"}>
+      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+        <div style={{ minWidth: 0 }}>
+          {enTarjeta ? (
+            <Title order={4} fz="md">
+              Permisos individuales de lectura
+            </Title>
+          ) : (
+            <Text size="sm" fw={600}>
+              Permisos individuales de lectura
+            </Text>
+          )}
+          <Text size="xs" c="dimmed">
+            {necesarios
+              ? "El rol Practicante no tiene permisos propios: marque los módulos que podrá consultar."
+              : "Opcional: para consultar un módulo sin tener el rol completo."}
+          </Text>
+        </div>
+        {!necesarios && value.length === 0 && (
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            rightSection={
+              <IconChevronDown
+                size={14}
+                style={{ transform: abierto ? "rotate(180deg)" : undefined }}
+              />
+            }
+            aria-expanded={abierto}
+            onClick={() => setAbierto((v) => !v)}
+            style={{ flexShrink: 0 }}
+          >
+            {abierto ? "Ocultar" : "Agregar permisos"}
+          </Button>
+        )}
+      </Group>
+      <Collapse expanded={visible}>
+        <Box pt="md">
+          <CasillasPermisos soloLecturaOperativa value={value} onChange={onChange} />
+          {pie}
+        </Box>
+      </Collapse>
+    </Contenedor>
+  );
+}
 
 /** Alta de usuario: rol, contraseña temporal y, si corresponde, permisos de lectura individuales. */
 export function FormularioNuevoUsuario({
@@ -124,24 +213,19 @@ export function FormularioNuevoUsuario({
           {...formulario.getInputProps("clave_temporal")}
         />
         <CasillasRoles key={formulario.key("roles")} {...formulario.getInputProps("roles")} />
-        <div>
-          <Text size="sm" fw={500}>
-            Permisos individuales de lectura
-          </Text>
-          <Text size="xs" c="dimmed" mb="xs">
-            Solo para quien necesite consultar un módulo sin tener el rol completo (por ejemplo, un
-            Practicante).
-          </Text>
-          <CasillasPermisos soloLecturaOperativa {...formulario.getInputProps("permisos")} />
-        </div>
-        <Group justify="flex-end" mt="sm">
+        <PermisosIndividuales
+          roles={formulario.getValues().roles}
+          value={formulario.getValues().permisos}
+          onChange={(permisos) => formulario.setFieldValue("permisos", permisos)}
+        />
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
             Crear usuario
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
   );
@@ -215,18 +299,19 @@ export function FormularioDatosUsuario({
           {...formulario.getInputProps("correo")}
         />
         <Checkbox
-          label="Usuario activo (un usuario inactivo no puede ingresar)"
+          label="Usuario activo"
+          description="Un usuario inactivo no puede ingresar al sistema."
           key={formulario.key("activo")}
           {...formulario.getInputProps("activo", { type: "checkbox" })}
         />
-        <Group justify="flex-end" mt="sm">
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
             Guardar cambios
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
   );

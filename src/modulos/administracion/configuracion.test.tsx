@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
+import { codigoDeRol } from "@/modulos/administracion/Roles";
 import { perfilDe } from "@/pruebas/datos";
 import { usuario as fabricaUsuario } from "@/pruebas/fabricas";
 import { renderizarApp } from "@/pruebas/renderizar";
@@ -149,7 +150,13 @@ describe("Tasas, series y feriados", () => {
     const { usuario } = renderizarApp("/administracion/parametros?vista=series");
 
     expect(await screen.findByText("E001-325")).toBeInTheDocument();
-    await usuario.click(screen.getByRole("switch", { name: "Serie E001 activa" }));
+    expect(screen.getByText("Factura")).toBeInTheDocument();
+    expect(screen.queryByText("FACTURA")).not.toBeInTheDocument();
+    // Desactivar una serie pide confirmación (afecta la emisión).
+    await usuario.click(screen.getByRole("switch", { name: "Serie E001 de factura activa" }));
+    await usuario.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Desactivar" }),
+    );
     await waitFor(() => expect(cambios).toEqual([{ activa: false }]));
 
     await usuario.click(screen.getByRole("button", { name: "Nueva serie" }));
@@ -158,6 +165,15 @@ describe("Tasas, series y feriados", () => {
     await usuario.click(within(dialogo).getByRole("button", { name: "Registrar serie" }));
     expect(await within(dialogo).findByText("La serie ya existe.")).toBeInTheDocument();
     expect(nuevas).toEqual([{ codigo_sunat: "01", serie: "E001" }]);
+  });
+});
+
+describe("Código de un rol nuevo", () => {
+  it("se forma desde el nombre, sin tildes ni signos", () => {
+    expect(codigoDeRol("Jefe de proyecto")).toBe("JEFE_DE_PROYECTO");
+    expect(codigoDeRol("  Asistente  contable ")).toBe("ASISTENTE_CONTABLE");
+    expect(codigoDeRol("Área técnica (Piura)")).toBe("AREA_TECNICA_PIURA");
+    expect(codigoDeRol("2do. supervisor")).toBe("DO_SUPERVISOR");
   });
 });
 
@@ -183,8 +199,9 @@ describe("Roles y usuario", () => {
     );
     const { usuario } = renderizarApp("/administracion/usuarios?vista=roles");
 
-    const botones = await screen.findAllByRole("button", { name: "Permisos" });
-    await usuario.click(botones[0] as HTMLElement);
+    await usuario.click(
+      await screen.findByRole("button", { name: "Editar los permisos de Ventas" }),
+    );
     let dialogo = await screen.findByRole("dialog");
     await usuario.click(within(dialogo).getByRole("checkbox", { name: /Consultar proyectos/ }));
     await usuario.click(within(dialogo).getByRole("button", { name: "Guardar permisos" }));
@@ -194,9 +211,10 @@ describe("Roles y usuario", () => {
 
     await usuario.click(screen.getByRole("button", { name: "Nuevo rol" }));
     dialogo = await screen.findByRole("dialog");
-    await usuario.type(within(dialogo).getByRole("textbox", { name: /^Código/ }), "JEFE_PROYECTO");
+    // El código interno se forma desde el nombre: la persona no lo escribe ni lo ve.
+    expect(within(dialogo).queryByRole("textbox", { name: /^Código/ })).not.toBeInTheDocument();
     await usuario.type(
-      within(dialogo).getByRole("textbox", { name: /^Nombre/ }),
+      within(dialogo).getByRole("textbox", { name: /^Nombre del rol/ }),
       "Jefe de proyecto",
     );
     await usuario.type(
@@ -206,7 +224,7 @@ describe("Roles y usuario", () => {
     await usuario.click(within(dialogo).getByRole("button", { name: "Crear rol" }));
     await waitFor(() => expect(nuevos).toHaveLength(1));
     expect(nuevos[0]).toMatchObject({
-      codigo: "JEFE_PROYECTO",
+      codigo: "JEFE_DE_PROYECTO",
       nombre: "Jefe de proyecto",
       permisos: [],
     });

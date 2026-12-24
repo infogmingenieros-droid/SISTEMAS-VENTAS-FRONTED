@@ -13,6 +13,7 @@ import {
   Tabs,
   Text,
   TextInput,
+  Tooltip,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import {
@@ -34,17 +35,20 @@ import { CampoFecha } from "@/diseno/campos";
 import { confirmar } from "@/diseno/confirmar";
 import { useFiltrosUrl } from "@/diseno/filtros";
 import { erroresPorCampo, textoOpcional } from "@/diseno/formularios";
-import { InsigniaActivo } from "@/diseno/Insignias";
 import { notificarError, notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
+import { PieDialogo } from "@/diseno/PieDialogo";
 import { type ColumnaTabla, TablaDatos } from "@/diseno/TablaDatos";
 import { consultasAdministracion } from "@/modulos/administracion/consultas";
 import {
-  formatearEntero,
+  formatearDecimal,
   formatearFecha,
   formatearFechaHora,
   formatearMoneda,
   hoyEnLima,
+  plural,
+  simboloMoneda,
+  textoLegible,
 } from "@/utilidades/formato";
 import { montoParaApi } from "@/utilidades/montos";
 
@@ -77,18 +81,34 @@ function BotonesFormulario({
   texto: string;
 }) {
   return (
-    <Group justify="flex-end" mt="sm">
+    <PieDialogo>
       <Button variant="default" onClick={alCancelar}>
         Cancelar
       </Button>
       <Button type="submit" loading={cargando}>
         {texto}
       </Button>
-    </Group>
+    </PieDialogo>
   );
 }
 
 // ---------------------------------------------------------------- parámetros
+
+/** Nombre de cada parámetro en la interfaz; la clave interna solo viaja a la API. */
+const NOMBRES_PARAMETRO: Record<string, string> = {
+  DETRACCION_MONTO_MINIMO: "Monto mínimo de detracción (SPOT)",
+  TOLERANCIA_CONTABILIDAD_PEN: "Tolerancia de ajuste en soles (Contabilidad)",
+  TOLERANCIA_CONTABILIDAD_USD: "Tolerancia de ajuste en dólares (Contabilidad)",
+};
+
+/** Nombre legible de un parámetro; uno futuro sin nombre propio se forma desde su clave. */
+export function nombreDeParametro(codigo: string): string {
+  return NOMBRES_PARAMETRO[codigo] ?? textoLegible(codigo);
+}
+
+function valorDeParametro(p: ParametroSalida): string {
+  return p.moneda ? formatearMoneda(p.valor, p.moneda) : formatearDecimal(p.valor);
+}
 
 function EditarParametro({
   parametro,
@@ -109,7 +129,7 @@ function EditarParametro({
       ),
     onSuccess: async () => {
       await clienteConsultas.invalidateQueries({ queryKey: ["parametros"] });
-      notificarExito(`${parametro.codigo} quedó actualizado.`);
+      notificarExito(`${nombreDeParametro(parametro.codigo)} quedó actualizado.`);
       alTerminar();
     },
     onError: (error) => notificarError(error),
@@ -122,9 +142,26 @@ function EditarParametro({
       }}
     >
       <Stack>
-        <Text size="sm">{parametro.descripcion}</Text>
-        <NumberInput label="Valor" min={0} decimalScale={2} value={valor} onChange={setValor} />
-        <BotonesFormulario cargando={guardar.isPending} alCancelar={alTerminar} texto="Guardar" />
+        <Text size="sm" c="dimmed">
+          {parametro.descripcion}
+        </Text>
+        <NumberInput
+          label="Nuevo valor"
+          description={`Valor actual: ${valorDeParametro(parametro)}. El cambio rige desde la próxima operación y queda en la auditoría.`}
+          min={0}
+          decimalScale={2}
+          fixedDecimalScale
+          thousandSeparator=","
+          prefix={parametro.moneda ? `${simboloMoneda(parametro.moneda)} ` : undefined}
+          value={valor}
+          onChange={setValor}
+          data-autofocus
+        />
+        <BotonesFormulario
+          cargando={guardar.isPending}
+          alCancelar={alTerminar}
+          texto="Guardar valor"
+        />
       </Stack>
     </form>
   );
@@ -137,39 +174,51 @@ function Parametros() {
     {
       clave: "codigo",
       titulo: "Parámetro",
+      ancho: 300,
       celda: (p) => (
-        <Text size="sm" fw={600} ff="monospace">
-          {p.codigo}
+        <Text size="sm" fw={600}>
+          {nombreDeParametro(p.codigo)}
         </Text>
       ),
     },
-    { clave: "descripcion", titulo: "Descripción", celda: (p) => p.descripcion },
+    {
+      clave: "descripcion",
+      titulo: "Descripción",
+      visibleDesde: "md",
+      celda: (p) => (
+        <Text size="sm" c="dimmed">
+          {p.descripcion}
+        </Text>
+      ),
+    },
     {
       clave: "valor",
       titulo: "Valor",
       numerica: true,
-      ancho: 150,
-      celda: (p) => (p.moneda ? formatearMoneda(p.valor, p.moneda) : p.valor),
+      ancho: 130,
+      celda: (p) => <span className="gm-numero">{valorDeParametro(p)}</span>,
     },
     {
       clave: "actualizado",
       titulo: "Actualizado",
-      visibleDesde: "md",
-      ancho: 170,
-      celda: (p) => formatearFechaHora(p.actualizado_en),
+      visibleDesde: "lg",
+      ancho: 160,
+      celda: (p) => <span className="gm-numero">{formatearFechaHora(p.actualizado_en)}</span>,
     },
     {
       clave: "acciones",
-      titulo: "",
-      ancho: 56,
+      titulo: "Acciones",
+      ancho: 90,
       celda: (p) => (
-        <ActionIcon
-          variant="subtle"
-          aria-label={`Editar ${p.codigo}`}
-          onClick={() => setEnEdicion(p)}
-        >
-          <IconEdit size={16} />
-        </ActionIcon>
+        <Tooltip label="Editar valor">
+          <ActionIcon
+            variant="subtle"
+            aria-label={`Editar el valor de ${nombreDeParametro(p.codigo)}`}
+            onClick={() => setEnEdicion(p)}
+          >
+            <IconEdit size={16} />
+          </ActionIcon>
+        </Tooltip>
       ),
     },
   ];
@@ -186,7 +235,7 @@ function Parametros() {
       />
       <Dialogo
         abierto={enEdicion !== null}
-        titulo={`Editar ${enEdicion?.codigo ?? ""}`}
+        titulo={enEdicion ? nombreDeParametro(enEdicion.codigo) : ""}
         alCerrar={() => setEnEdicion(null)}
       >
         {enEdicion && (
@@ -219,7 +268,7 @@ function NuevaTasa({ alTerminar }: { alTerminar: () => void }) {
         codigo: z
           .string()
           .trim()
-          .regex(/^\d{3,4}$/, { error: "Código SUNAT de 3 o 4 dígitos (p. ej. 022 o 1000)." }),
+          .regex(/^\d{3,4}$/, { error: "Código SUNAT de 3 o 4 dígitos (ej. 022 o 1000)." }),
         descripcion: z.string().trim().min(3, { error: "Ingrese la descripción." }).max(150),
         porcentaje: z
           .union([z.number(), z.string()])
@@ -280,14 +329,17 @@ function NuevaTasa({ alTerminar }: { alTerminar: () => void }) {
             {...formulario.getInputProps("tributo")}
           />
           <TextInput
-            label="Código"
+            label="Código SUNAT"
+            placeholder="Ej. 022"
             withAsterisk
+            inputMode="numeric"
             key={formulario.key("codigo")}
             {...formulario.getInputProps("codigo")}
           />
         </SimpleGrid>
         <TextInput
           label="Descripción"
+          placeholder="Ej. Otros servicios empresariales"
           withAsterisk
           key={formulario.key("descripcion")}
           {...formulario.getInputProps("descripcion")}
@@ -313,7 +365,8 @@ function NuevaTasa({ alTerminar }: { alTerminar: () => void }) {
         </SimpleGrid>
         <TextInput
           label="Base legal"
-          placeholder="R.S. 071-2018/SUNAT"
+          description="Norma que fija la tasa; la vigencia anterior se cierra el día previo."
+          placeholder="Ej. R.S. 071-2018/SUNAT"
           key={formulario.key("base_legal")}
           {...formulario.getInputProps("base_legal")}
         />
@@ -327,6 +380,21 @@ function NuevaTasa({ alTerminar }: { alTerminar: () => void }) {
   );
 }
 
+/** Una tasa rige hoy si ya empezó y no tiene fin o termina hoy o después. */
+function vigente(t: TasaSalida, hoy = hoyEnLima()): boolean {
+  return t.vigente_desde <= hoy && (t.vigente_hasta === null || t.vigente_hasta >= hoy);
+}
+
+/** IGV primero; luego por código y, dentro de cada código, la vigencia más reciente arriba. */
+function ordenarTasas(tasas: readonly TasaSalida[]): TasaSalida[] {
+  return [...tasas].sort(
+    (a, b) =>
+      (a.tributo === "IGV" ? 0 : 1) - (b.tributo === "IGV" ? 0 : 1) ||
+      a.codigo.localeCompare(b.codigo) ||
+      b.vigente_desde.localeCompare(a.vigente_desde),
+  );
+}
+
 function Tasas() {
   const consulta = useQuery(consultasAdministracion.tasas());
   const [nueva, setNueva] = useState(false);
@@ -336,46 +404,70 @@ function Tasas() {
       titulo: "Tributo",
       ancho: 120,
       celda: (t) => (
-        <Badge variant="light" radius="sm">
+        <Badge
+          variant="light"
+          color={t.tributo === "IGV" ? "indigo" : "verde"}
+          radius="sm"
+          tt="none"
+        >
           {t.tributo === "IGV" ? "IGV" : "Detracción"}
         </Badge>
       ),
     },
     {
       clave: "codigo",
-      titulo: "Código",
-      ancho: 90,
-      celda: (t) => (
-        <Text size="sm" ff="monospace">
-          {t.codigo}
-        </Text>
-      ),
+      titulo: "Código SUNAT",
+      ancho: 120,
+      celda: (t) => <span className="gm-numero">{t.codigo}</span>,
     },
     { clave: "descripcion", titulo: "Descripción", celda: (t) => t.descripcion },
     {
       clave: "porcentaje",
       titulo: "Tasa",
       numerica: true,
-      ancho: 90,
-      celda: (t) => `${Number(t.porcentaje)} %`,
+      ancho: 80,
+      celda: (t) => <span className="gm-numero">{`${formatearDecimal(t.porcentaje)}\u00a0%`}</span>,
     },
     {
       clave: "vigencia",
       titulo: "Vigencia",
-      ancho: 220,
-      celda: (t) =>
-        t.vigente_hasta
-          ? `${formatearFecha(t.vigente_desde)} al ${formatearFecha(t.vigente_hasta)}`
-          : `Desde ${formatearFecha(t.vigente_desde)}`,
+      ancho: 230,
+      celda: (t) => (
+        <span className="gm-numero">
+          {t.vigente_hasta
+            ? `${formatearFecha(t.vigente_desde)} al ${formatearFecha(t.vigente_hasta)}`
+            : `Desde ${formatearFecha(t.vigente_desde)}`}
+        </span>
+      ),
     },
-    { clave: "base", titulo: "Base legal", visibleDesde: "lg", celda: (t) => t.base_legal ?? "—" },
+    {
+      clave: "estado",
+      titulo: "Estado",
+      ancho: 110,
+      celda: (t) =>
+        vigente(t) ? (
+          <Badge variant="light" color="verde" radius="sm" tt="none">
+            Vigente
+          </Badge>
+        ) : (
+          <Badge variant="light" color="gray" radius="sm" tt="none">
+            Histórica
+          </Badge>
+        ),
+    },
+    {
+      clave: "base",
+      titulo: "Base legal",
+      visibleDesde: "lg",
+      ancho: 190,
+      celda: (t) => t.base_legal ?? "—",
+    },
   ];
   return (
     <Stack>
       <Group justify="space-between">
         <Text size="sm" c="dimmed">
-          Las tasas nunca se fijan en el código: cada comprobante usa la vigente a su fecha de
-          emisión.
+          Cada comprobante aplica automáticamente la tasa vigente a su fecha de emisión.
         </Text>
         <Button leftSection={<IconPlus size={18} />} onClick={() => setNueva(true)}>
           Nueva tasa
@@ -384,7 +476,7 @@ function Tasas() {
       <TablaDatos
         etiqueta="Tasas"
         columnas={columnas}
-        filas={consulta.data}
+        filas={consulta.data && ordenarTasas(consulta.data)}
         claveFila={(t) => t.id_tasa}
         cargando={consulta.isPending}
         error={consulta.error}
@@ -398,6 +490,13 @@ function Tasas() {
 }
 
 // ---------------------------------------------------------------- series
+
+const COMPROBANTES: Record<string, string> = { "01": "Factura", "07": "Nota de crédito" };
+
+/** Nombre del tipo de comprobante de una serie (la API lo trae en mayúsculas y sin tildes). */
+function nombreDeComprobante(serie: SerieSalida): string {
+  return COMPROBANTES[serie.codigo_sunat] ?? textoLegible(serie.tipo_comprobante);
+}
 
 function NuevaSerie({ alTerminar }: { alTerminar: () => void }) {
   const clienteConsultas = useQueryClient();
@@ -448,8 +547,8 @@ function NuevaSerie({ alTerminar }: { alTerminar: () => void }) {
         <Select
           label="Tipo de comprobante"
           data={[
-            { value: "01", label: "Factura (01)" },
-            { value: "07", label: "Nota de crédito (07)" },
+            { value: "01", label: "Factura" },
+            { value: "07", label: "Nota de crédito" },
           ]}
           allowDeselect={false}
           key={formulario.key("codigo_sunat")}
@@ -457,7 +556,10 @@ function NuevaSerie({ alTerminar }: { alTerminar: () => void }) {
         />
         <TextInput
           label="Serie"
+          description="Cuatro letras o números; en las series electrónicas, la E y tres dígitos."
+          placeholder="Ej. E002"
           withAsterisk
+          maxLength={4}
           key={formulario.key("serie")}
           {...formulario.getInputProps("serie")}
         />
@@ -475,6 +577,20 @@ function Series() {
   const clienteConsultas = useQueryClient();
   const consulta = useQuery(consultasAdministracion.series());
   const [nueva, setNueva] = useState(false);
+  const alternar = async (serie: SerieSalida) => {
+    if (
+      serie.activa &&
+      !(await confirmar({
+        titulo: "Desactivar serie",
+        mensaje: `Los comprobantes nuevos no podrán emitirse con la serie ${serie.serie} de ${nombreDeComprobante(serie).toLowerCase()} hasta que se reactive. Los ya emitidos no cambian.`,
+        etiquetaConfirmar: "Desactivar",
+        peligrosa: true,
+      }))
+    ) {
+      return;
+    }
+    cambiar.mutate(serie);
+  };
   const cambiar = useMutation({
     mutationFn: (serie: SerieSalida) =>
       resultado(
@@ -493,39 +609,62 @@ function Series() {
     {
       clave: "tipo",
       titulo: "Comprobante",
-      celda: (s) => `${s.tipo_comprobante} (${s.codigo_sunat})`,
+      celda: (s) => (
+        <div>
+          <Text size="sm" fw={500}>
+            {nombreDeComprobante(s)}
+          </Text>
+          <Text size="xs" c="dimmed">
+            Tipo SUNAT {s.codigo_sunat}
+          </Text>
+        </div>
+      ),
     },
     {
       clave: "serie",
       titulo: "Serie",
-      ancho: 100,
+      ancho: 110,
       celda: (s) => (
-        <Text fw={700} ff="monospace" size="sm">
+        <Text fw={600} size="sm" className="gm-numero">
           {s.serie}
         </Text>
       ),
     },
     {
       clave: "ultimo",
-      titulo: "Último número",
+      titulo: "Último emitido",
       numerica: true,
-      celda: (s) => formatearEntero(s.ultimo_correlativo),
+      ancho: 150,
+      celda: (s) =>
+        s.ultimo_correlativo > 0 ? (
+          <span className="gm-numero">{`${s.serie}-${s.ultimo_correlativo}`}</span>
+        ) : (
+          <Text size="sm" c="dimmed" fs="italic">
+            Sin emitir
+          </Text>
+        ),
     },
     {
       clave: "siguiente",
-      titulo: "Siguiente",
+      titulo: "Próximo número",
       numerica: true,
-      celda: (s) => `${s.serie}-${s.siguiente_correlativo}`,
+      ancho: 150,
+      celda: (s) => (
+        <Text size="sm" fw={600} className="gm-numero">
+          {`${s.serie}-${s.siguiente_correlativo}`}
+        </Text>
+      ),
     },
     {
       clave: "activa",
-      titulo: "Activa",
-      ancho: 100,
+      titulo: "Estado",
+      ancho: 140,
       celda: (s) => (
         <Switch
           checked={s.activa}
-          onChange={() => cambiar.mutate(s)}
-          aria-label={`Serie ${s.serie} activa`}
+          onChange={() => void alternar(s)}
+          label={s.activa ? "Activa" : "Inactiva"}
+          aria-label={`Serie ${s.serie} de ${nombreDeComprobante(s).toLowerCase()} activa`}
         />
       ),
     },
@@ -607,6 +746,7 @@ function NuevoFeriado({ anio, alTerminar }: { anio: number; alTerminar: () => vo
         {errorGeneral && <Alert color="red">{errorGeneral}</Alert>}
         <CampoFecha
           label="Fecha"
+          placeholder="Elija el día"
           withAsterisk
           defaultDate={`${anio}-01-01`}
           key={formulario.key("fecha")}
@@ -615,7 +755,7 @@ function NuevoFeriado({ anio, alTerminar }: { anio: number; alTerminar: () => vo
         <TextInput
           label="Descripción"
           withAsterisk
-          placeholder="Fiestas Patrias"
+          placeholder="Ej. Fiestas Patrias"
           key={formulario.key("descripcion")}
           {...formulario.getInputProps("descripcion")}
         />
@@ -633,6 +773,13 @@ function NuevoFeriado({ anio, alTerminar }: { anio: number; alTerminar: () => vo
       </Stack>
     </form>
   );
+}
+
+const DIA_SEMANA = new Intl.DateTimeFormat("es-PE", { weekday: "long", timeZone: "UTC" });
+
+/** Día de la semana de una fecha AAAA-MM-DD (en UTC para no desfasarla un día). */
+function diaDeSemana(fecha: string): string {
+  return DIA_SEMANA.format(new Date(`${fecha}T12:00:00Z`));
 }
 
 function Feriados() {
@@ -663,29 +810,50 @@ function Feriados() {
     }
   };
   const columnas: ColumnaTabla<FeriadoSalida>[] = [
-    { clave: "fecha", titulo: "Fecha", ancho: 130, celda: (f) => formatearFecha(f.fecha) },
+    {
+      clave: "fecha",
+      titulo: "Fecha",
+      ancho: 120,
+      celda: (f) => <span className="gm-numero">{formatearFecha(f.fecha)}</span>,
+    },
+    {
+      clave: "dia",
+      titulo: "Día",
+      ancho: 120,
+      visibleDesde: "sm",
+      celda: (f) => <span style={{ textTransform: "capitalize" }}>{diaDeSemana(f.fecha)}</span>,
+    },
     { clave: "descripcion", titulo: "Descripción", celda: (f) => f.descripcion },
     {
       clave: "tipo",
       titulo: "Tipo",
       ancho: 160,
-      celda: (f) => (
-        <InsigniaActivo activo={f.tipo === "FERIADO"} textos={["Feriado", "No laborable"]} />
-      ),
+      celda: (f) =>
+        f.tipo === "FERIADO" ? (
+          <Badge variant="light" color="verde" radius="sm" tt="none">
+            Feriado nacional
+          </Badge>
+        ) : (
+          <Badge variant="light" color="gray" radius="sm" tt="none">
+            Día no laborable
+          </Badge>
+        ),
     },
     {
       clave: "acciones",
-      titulo: "",
-      ancho: 56,
+      titulo: "Acciones",
+      ancho: 90,
       celda: (f) => (
-        <ActionIcon
-          variant="subtle"
-          color="red"
-          aria-label={`Eliminar ${f.descripcion}`}
-          onClick={() => void quitar(f)}
-        >
-          <IconTrash size={16} />
-        </ActionIcon>
+        <Tooltip label="Eliminar el día inhábil">
+          <ActionIcon
+            variant="subtle"
+            color="red"
+            aria-label={`Eliminar ${f.descripcion}`}
+            onClick={() => void quitar(f)}
+          >
+            <IconTrash size={16} />
+          </ActionIcon>
+        </Tooltip>
       ),
     },
   ];
@@ -703,7 +871,9 @@ function Feriados() {
             w={110}
           />
           <Text size="sm" c="dimmed">
-            Días inhábiles para los plazos en días hábiles (detracciones).
+            {consulta.data
+              ? `${plural(consulta.data.length, "día inhábil", "días inhábiles")} en ${anio}: se descuentan de los plazos en días hábiles de las detracciones.`
+              : "Días inhábiles que se descuentan de los plazos en días hábiles de las detracciones."}
           </Text>
         </Group>
         <Button leftSection={<IconPlus size={18} />} onClick={() => setNuevo(true)}>

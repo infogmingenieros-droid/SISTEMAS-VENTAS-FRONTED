@@ -23,6 +23,15 @@ describe("Atajos de periodo", () => {
       desde: "2026-09-26",
       hasta: "2026-12-24",
     });
+    expect(rangoDe("hoy", "2026-12-24")).toEqual({ desde: "2026-12-24", hasta: "2026-12-24" });
+    expect(rangoDe("ultimos-7", "2026-12-24")).toEqual({
+      desde: "2026-12-18",
+      hasta: "2026-12-24",
+    });
+    expect(rangoDe("ultimos-30", "2026-03-01")).toEqual({
+      desde: "2026-01-31",
+      hasta: "2026-03-01",
+    });
     expect(rangoDe("historico", "2026-12-24")).toEqual({
       desde: "2010-01-01",
       hasta: "2026-12-24",

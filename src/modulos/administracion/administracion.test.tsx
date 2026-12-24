@@ -65,7 +65,9 @@ describe("Usuarios y roles", () => {
     const { usuario, enrutador } = renderizarApp("/administracion/usuarios");
 
     const tabla = await screen.findByRole("table", { name: "Usuarios" });
-    expect(await within(tabla).findByText("jperez")).toBeInTheDocument();
+    // Nombre completo en primer plano y el usuario como dato secundario.
+    expect(await within(tabla).findByText("Juan Pérez Soto")).toBeInTheDocument();
+    expect(within(tabla).getByText("@jperez")).toBeInTheDocument();
     await usuario.click(screen.getByRole("button", { name: "Nuevo usuario" }));
     await usuario.type(screen.getByRole("textbox", { name: /^Usuario/ }), "mrojas");
     await usuario.type(screen.getByRole("textbox", { name: /^Correo/ }), "mrojas@gm.test");
@@ -74,7 +76,13 @@ describe("Usuarios y roles", () => {
     expect(await screen.findByText("Asigne al menos un rol.")).toBeInTheDocument();
 
     await usuario.click(screen.getByRole("checkbox", { name: /^Ventas/ }));
-    await usuario.click(screen.getByRole("checkbox", { name: /Consultar clientes/ }));
+    // Para un rol estándar, los permisos individuales son un ajuste opcional, plegado.
+    const agregar = screen.getByRole("button", { name: "Agregar permisos" });
+    expect(agregar).toHaveAttribute("aria-expanded", "false");
+    await usuario.click(agregar);
+    await usuario.click(await screen.findByRole("checkbox", { name: /Consultar clientes/ }));
+    // Sin códigos técnicos bajo cada permiso.
+    expect(screen.queryByText("clientes:leer")).not.toBeInTheDocument();
     await usuario.click(screen.getByRole("button", { name: "Crear usuario" }));
 
     await waitFor(() =>
@@ -92,12 +100,48 @@ describe("Usuarios y roles", () => {
     );
   });
 
+  it("al elegir Practicante despliega solos los permisos individuales de lectura", async () => {
+    servidor.use(
+      // Antes que los catálogos: gana el primer manejador que coincide.
+      http.get("*/api/v1/roles", () =>
+        HttpResponse.json([
+          ...ROLES,
+          {
+            codigo: "PRACTICANTE",
+            nombre: "Practicante",
+            descripcion: "Lectura",
+            es_sistema: true,
+            permisos: [],
+          },
+        ]),
+      ),
+      ...catalogos(),
+      http.get("*/api/v1/usuarios", () => HttpResponse.json(pagina([fabricaUsuario()]))),
+      ...manejadoresSesion(perfilDe("ADMINISTRADOR")),
+    );
+    const { usuario } = renderizarApp("/administracion/usuarios");
+
+    await usuario.click(await screen.findByRole("button", { name: "Nuevo usuario" }));
+    const dialogo = await screen.findByRole("dialog");
+    expect(within(dialogo).getByRole("button", { name: "Agregar permisos" })).toBeInTheDocument();
+    await usuario.click(await within(dialogo).findByRole("checkbox", { name: /^Practicante/ }));
+
+    expect(
+      within(dialogo).queryByRole("button", { name: "Agregar permisos" }),
+    ).not.toBeInTheDocument();
+    expect(within(dialogo).getByText(/no tiene permisos propios/)).toBeInTheDocument();
+    expect(within(dialogo).getByRole("checkbox", { name: /Consultar clientes/ })).toBeVisible();
+  });
+
   it("el rol Administrador no se puede editar y los demás sí", async () => {
     servidor.use(...catalogos(), ...manejadoresSesion(perfilDe("ADMINISTRADOR")));
     renderizarApp("/administracion/usuarios?vista=roles");
 
     expect(await screen.findByRole("button", { name: "Todos los permisos" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Permisos" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Editar los permisos de Ventas" })).toBeEnabled();
+    // Permisos con nombres en español agrupados por módulo, sin códigos «modulo:accion».
+    expect(screen.queryByText("clientes:leer")).not.toBeInTheDocument();
+    expect(screen.queryByText("VENTAS")).not.toBeInTheDocument();
   });
 
   it("restablece la contraseña y desbloquea al usuario", async () => {
@@ -126,7 +170,8 @@ describe("Usuarios y roles", () => {
     expect(await screen.findByText(/Bloqueado hasta/)).toBeInTheDocument();
     await usuario.click(screen.getByRole("button", { name: "Desbloquear" }));
     await usuario.click(screen.getByRole("button", { name: "Restablecer contraseña" }));
-    await usuario.click(await screen.findByRole("button", { name: "Restablecer" }));
+    const dialogo = await screen.findByRole("dialog");
+    await usuario.click(within(dialogo).getByRole("button", { name: "Restablecer contraseña" }));
 
     await waitFor(() => expect(llamadas).toEqual(["desbloquear", "clave:19"]));
   });
@@ -147,7 +192,7 @@ describe("Parámetros", () => {
       http.get("*/api/v1/parametros", () =>
         HttpResponse.json([
           {
-            codigo: "TOLERANCIA_PEN",
+            codigo: "TOLERANCIA_CONTABILIDAD_PEN",
             valor: "5.00",
             moneda: "PEN",
             descripcion: "Tolerancia en soles",
@@ -155,7 +200,7 @@ describe("Parámetros", () => {
           },
         ]),
       ),
-      http.put("*/api/v1/parametros/TOLERANCIA_PEN", async ({ request }) => {
+      http.put("*/api/v1/parametros/TOLERANCIA_CONTABILIDAD_PEN", async ({ request }) => {
         enviados.push(await request.json());
         return HttpResponse.json({});
       }),
@@ -164,11 +209,19 @@ describe("Parámetros", () => {
     const { usuario } = renderizarApp("/administracion/parametros");
 
     expect(await screen.findByText("S/ 5.00")).toBeInTheDocument();
-    await usuario.click(screen.getByRole("button", { name: "Editar TOLERANCIA_PEN" }));
-    const valor = await screen.findByLabelText("Valor");
+    // Nombre natural en lugar de la clave técnica (que solo viaja a la API).
+    expect(screen.getByText("Tolerancia de ajuste en soles (Contabilidad)")).toBeInTheDocument();
+    expect(screen.queryByText("TOLERANCIA_CONTABILIDAD_PEN")).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Acciones" })).toBeInTheDocument();
+    await usuario.click(
+      screen.getByRole("button", {
+        name: "Editar el valor de Tolerancia de ajuste en soles (Contabilidad)",
+      }),
+    );
+    const valor = await screen.findByRole("textbox", { name: /^Nuevo valor/ });
     await usuario.clear(valor);
     await usuario.type(valor, "6");
-    await usuario.click(screen.getByRole("button", { name: "Guardar" }));
+    await usuario.click(screen.getByRole("button", { name: "Guardar valor" }));
 
     await waitFor(() => expect(enviados).toEqual([{ valor: "6.00" }]));
   });

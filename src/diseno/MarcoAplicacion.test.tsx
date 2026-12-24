@@ -62,6 +62,22 @@ describe("Marco de la aplicación", () => {
     expect(enrutador.state.location.pathname).toBe("/ingresar");
   });
 
+  it("«Volver» está en toda vista salvo Inicio y, sin historial, lleva al Inicio", async () => {
+    servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
+    const { usuario, enrutador } = renderizarApp("/no-existe");
+
+    expect(await screen.findByText("Página no encontrada")).toBeInTheDocument();
+    const encabezado = screen.getByRole("banner");
+    await usuario.click(within(encabezado).getByRole("button", { name: "Volver" }));
+
+    await waitFor(() => expect(enrutador.state.location.pathname).toBe("/"));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("banner")).queryByRole("button", { name: "Volver" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it("colapsa el menú lateral y recuerda la preferencia", async () => {
     servidor.use(...manejadoresSesion(perfilDe("PRACTICANTE")));
     const { usuario } = renderizarApp("/");

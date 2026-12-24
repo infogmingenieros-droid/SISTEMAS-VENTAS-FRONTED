@@ -6,7 +6,8 @@ import { useAnunciarRegistro } from "@/diseno/migas";
 /**
  * Encabezado estándar de cada vista: título (que puede ocupar varias líneas sin desplazar las
  * acciones), descripción y acciones arriba a la derecha. En una vista de detalle, `volver`
- * indica el listado al que regresa y el título aparece en las migas de la barra superior.
+ * indica el listado de origen: el título aparece en las migas de la barra superior (con el
+ * listado como enlace) y «Volver» regresa a él si se entró directo por la dirección.
  */
 export function Pagina({
   titulo,
@@ -20,7 +21,7 @@ export function Pagina({
   titulo: string;
   descripcion?: ReactNode;
   acciones?: ReactNode;
-  /** Ruta del listado de origen: convierte la vista en una ficha con «Volver». */
+  /** Ruta del listado de origen: convierte la vista en una ficha dentro de las migas. */
   volver?: string;
   /** Nombre corto del registro en las migas (por defecto, el título). */
   miga?: string;

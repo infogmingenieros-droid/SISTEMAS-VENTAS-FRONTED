@@ -1,15 +1,4 @@
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Group,
-  Modal,
-  Skeleton,
-  Stack,
-  Text,
-  Title,
-} from "@mantine/core";
+import { Alert, Badge, Button, Card, Group, Modal, Skeleton, Stack, Title } from "@mantine/core";
 import { IconEdit, IconKey, IconLockOpen, IconLogout } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -23,13 +12,13 @@ import { ErrorDeCarga } from "@/diseno/ErrorDeCarga";
 import { InsigniaActivo } from "@/diseno/Insignias";
 import { notificarError, notificarExito } from "@/diseno/notificaciones";
 import { Pagina } from "@/diseno/Pagina";
-import {
-  CampoClaveTemporal,
-  CasillasPermisos,
-  CasillasRoles,
-} from "@/modulos/administracion/campos";
+import { PieDialogo } from "@/diseno/PieDialogo";
+import { CampoClaveTemporal, CasillasRoles } from "@/modulos/administracion/campos";
 import { consultasAdministracion, generarClaveTemporal } from "@/modulos/administracion/consultas";
-import { FormularioDatosUsuario } from "@/modulos/administracion/FormularioUsuario";
+import {
+  FormularioDatosUsuario,
+  PermisosIndividuales,
+} from "@/modulos/administracion/FormularioUsuario";
 import { NoEncontrada } from "@/modulos/sistema/NoEncontrada";
 import { formatearEntero, formatearFechaHora } from "@/utilidades/formato";
 
@@ -75,10 +64,11 @@ function AccesosUsuario({ usuario }: { usuario: UsuarioDetalle }) {
   return (
     <>
       <Card>
-        <Title order={4} fz="md" mb="xs">
+        <Title order={4} fz="md" mb="sm">
           Roles
         </Title>
         <CasillasRoles
+          etiqueta={null}
           value={roles}
           onChange={setRoles}
           error={roles.length === 0 ? "Asigne al menos un rol." : undefined}
@@ -93,24 +83,23 @@ function AccesosUsuario({ usuario }: { usuario: UsuarioDetalle }) {
           </Button>
         </Group>
       </Card>
-      <Card>
-        <Title order={4} fz="md">
-          Permisos individuales de lectura
-        </Title>
-        <Text size="xs" c="dimmed" mb="md">
-          Se suman a los de sus roles. Solo se asignan permisos de lectura de módulos operativos.
-        </Text>
-        <CasillasPermisos soloLecturaOperativa value={permisos} onChange={setPermisos} />
-        <Group justify="flex-end" mt="md">
-          <Button
-            disabled={iguales(permisos, usuario.permisos_directos)}
-            loading={guardarPermisos.isPending}
-            onClick={() => guardarPermisos.mutate()}
-          >
-            Guardar permisos
-          </Button>
-        </Group>
-      </Card>
+      <PermisosIndividuales
+        enTarjeta
+        roles={roles}
+        value={permisos}
+        onChange={setPermisos}
+        pie={
+          <Group justify="flex-end" mt="md">
+            <Button
+              disabled={iguales(permisos, usuario.permisos_directos)}
+              loading={guardarPermisos.isPending}
+              onClick={() => guardarPermisos.mutate()}
+            >
+              Guardar permisos
+            </Button>
+          </Group>
+        }
+      />
     </>
   );
 }
@@ -148,7 +137,7 @@ function RestablecerClave({
         El usuario deberá cambiar esta contraseña en su próximo ingreso.
       </Alert>
       <CampoClaveTemporal value={clave} onChange={setClave} />
-      <Group justify="flex-end">
+      <PieDialogo>
         <Button variant="default" onClick={alTerminar}>
           Cancelar
         </Button>
@@ -157,9 +146,9 @@ function RestablecerClave({
           loading={restablecer.isPending}
           onClick={() => restablecer.mutate()}
         >
-          Restablecer
+          Restablecer contraseña
         </Button>
-      </Group>
+      </PieDialogo>
     </Stack>
   );
 }
@@ -216,7 +205,9 @@ export function PaginaUsuario() {
   return (
     <Pagina
       titulo={usuario.nombre_completo}
-      descripcion={`${usuario.usuario} · ${usuario.correo}`}
+      descripcion={`@${usuario.usuario} · ${usuario.correo}`}
+      miga={usuario.nombre_completo}
+      volver="/administracion/usuarios"
       acciones={
         <>
           {usuario.bloqueado && (
@@ -272,7 +263,12 @@ export function PaginaUsuario() {
               ),
             },
             { etiqueta: "Sesiones abiertas", valor: formatearEntero(usuario.sesiones_activas) },
-            { etiqueta: "Último acceso", valor: formatearFechaHora(usuario.ultimo_acceso_en) },
+            {
+              etiqueta: "Último acceso",
+              valor: usuario.ultimo_acceso_en
+                ? formatearFechaHora(usuario.ultimo_acceso_en)
+                : "Nunca ingresó",
+            },
             {
               etiqueta: "Contraseña cambiada",
               valor: formatearFechaHora(usuario.clave_cambiada_en),
@@ -280,7 +276,7 @@ export function PaginaUsuario() {
             { etiqueta: "Creado", valor: formatearFechaHora(usuario.creado_en) },
             {
               etiqueta: "Permisos efectivos",
-              valor: `${usuario.permisos_efectivos.length} (roles + individuales)`,
+              valor: `${formatearEntero(usuario.permisos_efectivos.length)} (de sus roles y los individuales)`,
             },
           ]}
         />

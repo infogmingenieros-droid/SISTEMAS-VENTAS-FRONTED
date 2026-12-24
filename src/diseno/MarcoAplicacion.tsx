@@ -25,7 +25,13 @@ import {
 } from "@tabler/icons-react";
 import { type FocusEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { ITEMS_MENU, type ItemMenu, itemDeRuta, menuPara } from "@/app/navegacion";
+import {
+  ITEMS_MENU,
+  type ItemMenu,
+  itemDeRuta,
+  menuPara,
+  type SeccionMenu,
+} from "@/app/navegacion";
 import isotipo from "@/assets/marca/isotipo-gm-blanco.png";
 import logoBlanco from "@/assets/marca/logo-gm-blanco.png";
 import { BotonAlertas } from "@/diseno/BotonAlertas";
@@ -86,57 +92,73 @@ function BotonTema() {
 }
 
 /**
- * Migas de la vista actual (sección › opción › registro) y, en las vistas de detalle, el botón
- * «Volver»: regresa a la vista anterior o, si se entró directo, al listado.
+ * Migas de la vista actual (sección › opción › registro) y, en toda vista distinta de Inicio,
+ * el botón «Volver»: regresa a la vista anterior del historial (con sus filtros) o, si se entró
+ * directo por la dirección, al listado de la ficha o al Inicio.
  */
-function Migas({ seccion, actual }: { seccion?: string | null; actual?: ItemMenu }) {
+function Migas({ seccion, actual }: { seccion?: SeccionMenu; actual?: ItemMenu }) {
   const registro = useRegistroAbierto();
   const navegar = useNavigate();
-  const { key } = useLocation();
-  if (!actual) {
-    return null;
-  }
+  const { key, pathname } = useLocation();
+  // Sección con una opción homónima (Detracciones › Extracto del BN): el nivel lleva a ella.
+  const inicioSeccion = seccion?.items.find(
+    (item) => item.etiqueta === seccion.titulo && item !== actual,
+  );
   return (
     <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-      {registro && (
+      {pathname !== "/" && (
         <Button
           variant="subtle"
           color="gray"
           size="compact-sm"
           leftSection={<IconArrowLeft size={16} />}
-          onClick={() => (key === "default" ? navegar(registro.volver) : navegar(-1))}
+          onClick={() => (key === "default" ? navegar(registro?.volver ?? "/") : navegar(-1))}
           style={{ flexShrink: 0 }}
         >
           Volver
         </Button>
       )}
-      <Breadcrumbs
-        component="nav"
-        aria-label="Ruta de navegación"
-        separator="›"
-        separatorMargin={6}
-        className={clases.migas}
-      >
-        {seccion && seccion !== actual.etiqueta && (
-          <Text size="sm" c="dimmed" visibleFrom="md">
-            {seccion}
-          </Text>
-        )}
-        {registro ? (
-          <Anchor component={Link} to={registro.volver} size="sm" c="dimmed">
-            {actual.etiqueta}
-          </Anchor>
-        ) : (
-          <Text size="sm" fw={600} aria-current="page">
-            {actual.etiqueta}
-          </Text>
-        )}
-        {registro && (
-          <Text size="sm" fw={600} truncate aria-current="page" title={registro.nombre}>
-            {registro.nombre}
-          </Text>
-        )}
-      </Breadcrumbs>
+      {actual && (
+        <Breadcrumbs
+          component="nav"
+          aria-label="Ruta de navegación"
+          separator="›"
+          separatorMargin={6}
+          className={clases.migas}
+        >
+          {seccion?.titulo &&
+            seccion.titulo !== actual.etiqueta &&
+            (inicioSeccion ? (
+              <Anchor
+                component={Link}
+                to={inicioSeccion.ruta}
+                size="sm"
+                c="dimmed"
+                visibleFrom="md"
+              >
+                {seccion.titulo}
+              </Anchor>
+            ) : (
+              <Text size="sm" c="dimmed" visibleFrom="md">
+                {seccion.titulo}
+              </Text>
+            ))}
+          {registro ? (
+            <Anchor component={Link} to={registro.volver} size="sm" c="dimmed">
+              {actual.etiqueta}
+            </Anchor>
+          ) : (
+            <Text size="sm" fw={600} aria-current="page">
+              {actual.etiqueta}
+            </Text>
+          )}
+          {registro && (
+            <Text size="sm" fw={600} truncate aria-current="page" title={registro.nombre}>
+              {registro.nombre}
+            </Text>
+          )}
+        </Breadcrumbs>
+      )}
     </Group>
   );
 }
@@ -230,7 +252,7 @@ function Marco({ children }: { children: ReactNode }) {
   const secciones = menuPara(permisos);
   const { pathname } = useLocation();
   const actual = itemDeRuta(pathname);
-  const seccionActual = secciones.find((s) => s.items.includes(actual as ItemMenu))?.titulo;
+  const seccionActual = secciones.find((s) => s.items.includes(actual as ItemMenu));
   const alNavegar = () => {
     cerrarMovil();
     riel.recoger();
