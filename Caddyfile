@@ -1,0 +1,54 @@
+# Servidor de producción del frontend.
+#   PORT         puerto de escucha (Railway lo inyecta; 8080 por defecto).
+#   BACKEND_URL  API a la que se reenvía /api, p. ej. http://gm-ventas-backend.railway.internal:8000
+#                (obligatoria: sin ella Caddy no arranca).
+{
+	# Railway termina HTTPS en su borde y entrega HTTP al contenedor.
+	auto_https off
+	admin off
+	servers {
+		# El contenedor solo recibe tráfico del proxy de la plataforma: se respetan sus
+		# X-Forwarded-* (esquema https e IP del cliente para la auditoría de la API).
+		trusted_proxies static 0.0.0.0/0 ::/0
+		client_ip_headers X-Forwarded-For X-Real-IP
+	}
+}
+
+:{$PORT:8080} {
+	log {
+		output stdout
+		format json
+	}
+
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	# API en el mismo origen: la cookie de refresco conserva SameSite=Lax y no hace falta CORS.
+	handle /api/* {
+		reverse_proxy {$BACKEND_URL}
+	}
+
+	# Archivos con hash en el nombre: caché larga. Si no existen, 404 (no index.html).
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Resto: archivos de public/ o la SPA (index.html sin caché para tomar cada versión).
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

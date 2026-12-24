@@ -45,3 +45,28 @@ jobs:
 
       - name: Compilación de producción
         run: npx vite build
+
+  imagen:
+    name: Imagen de producción (Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: calidad
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Construir la imagen (sin publicarla)
+        run: docker build --tag gm-ventas-frontend:ci .
+
+      - name: Sin BACKEND_URL la imagen no arranca
+        run: "! docker run --rm gm-ventas-frontend:ci"
+
+      - name: Sirve la SPA en el puerto de PORT
+        run: |
+          docker run --detach --name web --publish 9000:9000 \
+            --env PORT=9000 --env BACKEND_URL=http://127.0.0.1:1 gm-ventas-frontend:ci
+          for intento in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:9000/cobranzas | grep --quiet '<div id="raiz">'; then exit 0; fi
+            sleep 1
+          done
+          docker logs web
+          exit 1
