@@ -15,7 +15,39 @@ import { useQuery } from "@tanstack/react-query";
 import { consultasReferencia } from "@/api/referencias";
 import { agruparPorModulo, generarClaveTemporal } from "@/modulos/administracion/consultas";
 
-/** Contraseña temporal visible, con botones para generarla y copiarla. */
+/** Nombre corto de cada permiso, para las insignias de los roles (el detalle va en el globo). */
+const NOMBRES_PERMISO: Record<string, string> = {
+  "usuarios:gestionar": "Usuarios y roles",
+  "parametros:gestionar": "Parámetros",
+  "auditoria:leer": "Consultar",
+  "clientes:leer": "Consultar",
+  "clientes:escribir": "Crear y editar",
+  "proyectos:leer": "Consultar",
+  "proyectos:escribir": "Crear y editar",
+  "comprobantes:leer": "Consultar",
+  "comprobantes:borrador": "Preparar borradores",
+  "comprobantes:emitir": "Emitir",
+  "comprobantes:anular": "Anular",
+  "detracciones:leer": "Consultar",
+  "detracciones:gestionar": "Registrar y actualizar",
+  "cobranzas:leer": "Consultar",
+  "cobranzas:registrar": "Registrar depósitos",
+  "conciliacion:gestionar": "Conciliar bancos",
+  "ajustes:aprobar_menor": "Aprobar ajustes menores",
+  "ajustes:aprobar_mayor": "Aprobar ajustes mayores",
+  "reportes:leer": "Operativos",
+  "reportes:gerenciales": "Gerenciales",
+};
+
+/** Nombre corto de un permiso; uno nuevo sin nombre propio usa su descripción. */
+export function nombreCortoPermiso(codigo: string, descripcion?: string): string {
+  return NOMBRES_PERMISO[codigo] ?? descripcion ?? codigo;
+}
+
+/**
+ * Contraseña temporal visible, con botones para generarla y copiarla. Solo la clave va en
+ * monoespaciada (se distinguen mejor sus caracteres); la etiqueta y la ayuda, en la letra normal.
+ */
 export function CampoClaveTemporal({
   value = "",
   onChange,
@@ -28,7 +60,7 @@ export function CampoClaveTemporal({
     <TextInput
       label="Contraseña temporal"
       description="Entréguela al usuario por un medio seguro: deberá cambiarla al ingresar."
-      ff="monospace"
+      styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
       value={value}
       onChange={(evento) => onChange(evento.currentTarget.value)}
       rightSectionWidth={68}
@@ -64,20 +96,31 @@ export function CampoClaveTemporal({
   );
 }
 
-/** Casillas de los roles del sistema (value = códigos de rol). */
+/**
+ * Casillas de los roles del sistema (value = códigos de rol). Sin `etiqueta` (cuando la tarjeta
+ * ya lleva el título «Roles»), el grupo se nombra solo para los lectores de pantalla.
+ */
 export function CasillasRoles({
   value = [],
   onChange,
   error,
+  etiqueta = "Roles",
 }: {
   value?: string[];
   onChange: (roles: string[]) => void;
   error?: string;
+  etiqueta?: string | null;
 }) {
   const roles = useQuery(consultasReferencia.roles());
   return (
-    <Checkbox.Group label="Roles" value={value} onChange={onChange} error={error}>
-      <SimpleGrid cols={{ base: 1, sm: 2 }} mt="xs">
+    <Checkbox.Group
+      label={etiqueta ?? undefined}
+      aria-label={etiqueta ? undefined : "Roles"}
+      value={value}
+      onChange={onChange}
+      error={error}
+    >
+      <SimpleGrid cols={{ base: 1, sm: 2 }} mt={etiqueta ? "xs" : 0}>
         {(roles.data ?? []).map((rol) => (
           <Checkbox
             key={rol.codigo}
@@ -124,7 +167,6 @@ export function CasillasPermisos({
                   key={p.codigo}
                   value={p.codigo}
                   label={p.descripcion}
-                  description={p.codigo}
                   disabled={deshabilitado}
                 />
               ))}

@@ -21,8 +21,16 @@ export function TarjetaGrafico({
   const [vista, setVista] = useState<"grafico" | "tabla">("grafico");
   return (
     <Card padding="lg" h="100%">
-      <Group justify="space-between" align="flex-start" mb="md" gap="sm">
-        <div>
+      {/* El título cede ancho (y pasa a varias líneas): el selector queda siempre arriba a la
+          derecha, igual en las cuatro tarjetas (en un teléfono baja bajo el título). */}
+      <Group
+        justify="space-between"
+        align="flex-start"
+        mb="md"
+        gap="sm"
+        className="gm-cabecera-grafico"
+      >
+        <div style={{ minWidth: 0, flex: 1 }}>
           <Title order={4} fz="md">
             {titulo}
           </Title>
@@ -32,7 +40,7 @@ export function TarjetaGrafico({
             </Text>
           )}
         </div>
-        <Group gap="xs">
+        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
           {acciones}
           <SegmentedControl<"grafico" | "tabla">
             size="xs"

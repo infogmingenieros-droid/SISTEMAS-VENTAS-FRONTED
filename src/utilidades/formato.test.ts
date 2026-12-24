@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fechaLarga,
+  formatearDecimal,
   formatearEntero,
   formatearFecha,
   formatearFechaHora,
@@ -13,6 +14,7 @@ import {
   proporcionDe,
   saludo,
   simboloMoneda,
+  textoLegible,
 } from "@/utilidades/formato";
 import { iniciales, nombreDeRol } from "@/utilidades/roles";
 
@@ -91,5 +93,19 @@ describe("plural y porcentajes", () => {
     expect(formatearPorcentaje(null, "10")).toBe("—");
     expect(proporcionDe("25", "100")).toBe(25);
     expect(proporcionDe("x", "100")).toBeNull();
+  });
+
+  it("vuelve legible una clave técnica, con sus tildes", () => {
+    expect(textoLegible("DETRACCION_MONTO_MINIMO")).toBe("Detracción monto mínimo");
+    expect(textoLegible("nombre_empresa")).toBe("Nombre empresa");
+    expect(textoLegible("sistema:migracion_042")).toBe("Sistema migración 042");
+    expect(textoLegible("REUTILIZACION_TOKEN")).toBe("Reutilización token");
+  });
+
+  it("muestra los decimales de la API sin ceros sobrantes", () => {
+    expect(formatearDecimal("12.00")).toBe("12");
+    expect(formatearDecimal("2.5000")).toBe("2.5");
+    expect(formatearDecimal("1500.0000")).toBe("1,500");
+    expect(formatearDecimal(null)).toBe("—");
   });
 });

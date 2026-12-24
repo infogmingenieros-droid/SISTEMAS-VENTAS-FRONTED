@@ -2,9 +2,20 @@ import { Button, Group } from "@mantine/core";
 import dayjs from "dayjs";
 import { hoyEnLima } from "@/utilidades/formato";
 
-export type Atajo = "este-mes" | "mes-anterior" | "este-anio" | "ultimos-90" | "historico";
+export type Atajo =
+  | "hoy"
+  | "ultimos-7"
+  | "ultimos-30"
+  | "este-mes"
+  | "mes-anterior"
+  | "este-anio"
+  | "ultimos-90"
+  | "historico";
 
 const ETIQUETAS: Record<Atajo, string> = {
+  hoy: "Hoy",
+  "ultimos-7": "Últimos 7 días",
+  "ultimos-30": "Últimos 30 días",
   "este-mes": "Este mes",
   "mes-anterior": "Mes anterior",
   "este-anio": "Este año",
@@ -19,6 +30,12 @@ const INICIO_HISTORICO = "2010-01-01";
 export function rangoDe(atajo: Atajo, hoy = hoyEnLima()): { desde: string; hasta: string } {
   const dia = dayjs(hoy);
   switch (atajo) {
+    case "hoy":
+      return { desde: hoy, hasta: hoy };
+    case "ultimos-7":
+      return { desde: dia.subtract(6, "day").format("YYYY-MM-DD"), hasta: hoy };
+    case "ultimos-30":
+      return { desde: dia.subtract(29, "day").format("YYYY-MM-DD"), hasta: hoy };
     case "este-mes":
       return { desde: dia.startOf("month").format("YYYY-MM-DD"), hasta: hoy };
     case "mes-anterior": {

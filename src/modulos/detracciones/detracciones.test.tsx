@@ -125,6 +125,8 @@ describe("Indicadores de detracciones", () => {
     const consultas: string[] = [];
     servidor.use(
       http.get("*/api/v1/detracciones/resumen", () => HttpResponse.json(RESUMEN)),
+      // Opciones del filtro de cliente.
+      http.get("*/api/v1/clientes", () => HttpResponse.json(pagina([]))),
       http.get("*/api/v1/detracciones/vencimientos", ({ request }) => {
         consultas.push(`vencimientos${new URL(request.url).search}`);
         return HttpResponse.json(pagina([]));
@@ -171,7 +173,8 @@ describe("Indicadores de detracciones", () => {
       within(tabla).getByText("Factura anulada por la nota de crédito E001-00000080."),
     ).toBeInTheDocument();
 
-    const vencidas = screen.getByRole("button", { name: /^Vencidas/ });
+    // Los indicadores dependen del resumen, que llega aparte de la tabla.
+    const vencidas = await screen.findByRole("button", { name: /^Vencidas/ });
     expect(vencidas).toHaveAttribute("aria-pressed", "false");
     await usuario.click(vencidas);
     await waitFor(() => expect(consultas.at(-1)).toContain("vencimientos?solo_vencidas=true"));
@@ -198,6 +201,12 @@ describe("Indicadores de detracciones", () => {
 
     await usuario.click(screen.getByRole("button", { name: /^Sin extracto del BN/ }));
     expect(await screen.findByRole("heading", { name: "Extracto BN (SPOT)" })).toBeInTheDocument();
+    // En «Detracciones › Extracto del BN», la sección es una ruta válida: su miga es un enlace.
+    const migasExtracto = screen.getByRole("navigation", { name: "Ruta de navegación" });
+    expect(within(migasExtracto).getByRole("link", { name: "Detracciones" })).toHaveAttribute(
+      "href",
+      "/detracciones",
+    );
   });
 });
 

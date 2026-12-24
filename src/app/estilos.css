@@ -397,3 +397,44 @@ table,
     border-inline-start: 1px solid var(--mantine-color-default-border);
   }
 }
+
+/*
+ * Diálogos: cabecera fija con una línea divisoria y título con peso propio. El cuerpo deja aire
+ * arriba, de modo que al desplazarse el contenido pasa bajo la línea en lugar de verse «cortado»
+ * contra el título.
+ */
+.mantine-Modal-header {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.mantine-Modal-title {
+  font-family: var(--mantine-font-family-headings);
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+}
+
+.mantine-Modal-body {
+  padding-top: var(--mantine-spacing-md);
+}
+
+/* Insignia «vidrio» sobre fotografía (rol en el saludo de Inicio). */
+.gm-insignia-vidrio {
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+/* Cabecera de las tarjetas de gráficos: título a la izquierda y selectores arriba a la derecha. */
+.gm-cabecera-grafico {
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 36em) {
+  .gm-cabecera-grafico {
+    flex-wrap: wrap;
+  }
+}

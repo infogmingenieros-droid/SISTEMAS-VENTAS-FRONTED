@@ -11,6 +11,7 @@ import {
   Text,
   Textarea,
   TextInput,
+  Tooltip,
 } from "@mantine/core";
 import { schemaResolver, useForm } from "@mantine/form";
 import { IconLock, IconPlus, IconShieldCog } from "@tabler/icons-react";
@@ -19,14 +20,32 @@ import { useState } from "react";
 import { z } from "zod/v4";
 import { api, resultado } from "@/api/cliente";
 import { mensajeDeError } from "@/api/errores";
-import type { Permiso, RolSalida } from "@/api/esquema";
+import type { Permiso, PermisoSalida, RolSalida } from "@/api/esquema";
 import { consultasReferencia } from "@/api/referencias";
 import { ErrorDeCarga } from "@/diseno/ErrorDeCarga";
 import { erroresPorCampo } from "@/diseno/formularios";
 import { notificarExito } from "@/diseno/notificaciones";
-import { CasillasPermisos } from "@/modulos/administracion/campos";
+import { PieDialogo } from "@/diseno/PieDialogo";
+import { CasillasPermisos, nombreCortoPermiso } from "@/modulos/administracion/campos";
+import { agruparPorModulo } from "@/modulos/administracion/consultas";
+import { plural } from "@/utilidades/formato";
 
 const ROL_PROTEGIDO = "ADMINISTRADOR";
+
+/**
+ * Código interno de un rol nuevo a partir de su nombre («Jefe de proyecto» → «JEFE_DE_PROYECTO»):
+ * la persona solo escribe el nombre; el código no se muestra en la interfaz.
+ */
+export function codigoDeRol(nombre: string): string {
+  const base = nombre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/^[^A-Z]+/, "");
+  return base.slice(0, 30).replace(/_+$/, "");
+}
 
 function FormularioRol({
   rol,
@@ -50,17 +69,17 @@ function FormularioRol({
     initialValues: iniciales,
     validate: schemaResolver(
       z.object({
-        codigo: rol
+        codigo: z.string(),
+        nombre: rol
           ? z.string()
           : z
               .string()
               .trim()
-              .regex(/^[A-Z][A-Z0-9_]{1,29}$/, {
-                error: "Mayúsculas, números o «_»; de 2 a 30 caracteres.",
+              .min(3, { error: "Ingrese el nombre." })
+              .max(60)
+              .refine((v) => /^[A-Z][A-Z0-9_]{1,29}$/.test(codigoDeRol(v)), {
+                error: "El nombre debe empezar con una letra.",
               }),
-        nombre: rol
-          ? z.string()
-          : z.string().trim().min(3, { error: "Ingrese el nombre." }).max(60),
         descripcion: rol
           ? z.string()
           : z.string().trim().min(3, { error: "Ingrese la descripción." }).max(255),
@@ -81,7 +100,7 @@ function FormularioRol({
         : resultado(
             api.POST("/api/v1/roles", {
               body: {
-                codigo: v.codigo.trim(),
+                codigo: codigoDeRol(v.nombre),
                 nombre: v.nombre.trim(),
                 descripcion: v.descripcion.trim(),
                 permisos: v.permisos as Permiso[],
@@ -93,7 +112,9 @@ function FormularioRol({
       alGuardar();
     },
     onError: (error) => {
-      const porCampo = erroresPorCampo(error, Object.keys(iniciales), { ROL_DUPLICADO: "codigo" });
+      const porCampo = erroresPorCampo(error, Object.keys(iniciales), {
+        ROL_DUPLICADO: "nombre",
+      });
       if (porCampo) {
         formulario.setErrors(porCampo);
       } else {
@@ -107,21 +128,13 @@ function FormularioRol({
         {errorGeneral && <Alert color="red">{errorGeneral}</Alert>}
         {!rol && (
           <>
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <TextInput
-                label="Código"
-                placeholder="JEFE_PROYECTO"
-                withAsterisk
-                key={formulario.key("codigo")}
-                {...formulario.getInputProps("codigo")}
-              />
-              <TextInput
-                label="Nombre"
-                withAsterisk
-                key={formulario.key("nombre")}
-                {...formulario.getInputProps("nombre")}
-              />
-            </SimpleGrid>
+            <TextInput
+              label="Nombre del rol"
+              placeholder="Ej. Jefe de proyecto"
+              withAsterisk
+              key={formulario.key("nombre")}
+              {...formulario.getInputProps("nombre")}
+            />
             <Textarea
               label="Descripción"
               withAsterisk
@@ -132,23 +145,84 @@ function FormularioRol({
             />
           </>
         )}
-        <CasillasPermisos {...formulario.getInputProps("permisos")} />
-        <Group justify="flex-end" mt="sm">
+        <div>
+          <Text size="sm" fw={500} mb="xs">
+            Permisos
+          </Text>
+          <CasillasPermisos {...formulario.getInputProps("permisos")} />
+        </div>
+        <PieDialogo>
           <Button variant="default" onClick={alCancelar}>
             Cancelar
           </Button>
           <Button type="submit" loading={guardar.isPending}>
             {rol ? "Guardar permisos" : "Crear rol"}
           </Button>
-        </Group>
+        </PieDialogo>
       </Stack>
     </form>
+  );
+}
+
+/** Permisos de un rol agrupados por módulo, con nombres cortos y el detalle en un globo. */
+function PermisosDelRol({
+  permisos,
+  catalogo,
+}: {
+  permisos: readonly string[];
+  catalogo: readonly PermisoSalida[];
+}) {
+  if (permisos.length === 0) {
+    return (
+      <Text size="xs" c="dimmed" mt="sm">
+        Sin permisos propios: cada usuario recibe los de lectura que se le asignen.
+      </Text>
+    );
+  }
+  const porCodigo = new Map(catalogo.map((p) => [p.codigo, p]));
+  // En el orden del catálogo (por módulo); los que el catálogo aún no trae, al final.
+  const ordenados = [
+    ...catalogo.filter((p) => permisos.includes(p.codigo)),
+    ...permisos
+      .filter((codigo) => !porCodigo.has(codigo))
+      .map((codigo) => ({
+        codigo,
+        modulo: "Otros",
+        descripcion: codigo,
+        es_lectura_operativa: false,
+      })),
+  ];
+  return (
+    <>
+      <Text size="xs" c="dimmed" mt="sm">
+        {plural(permisos.length, "permiso")}
+      </Text>
+      <Stack gap={6} mt={6}>
+        {agruparPorModulo(ordenados).map(([modulo, lista]) => (
+          <Group key={modulo} gap={6} align="flex-start" wrap="nowrap">
+            <Text size="xs" fw={600} c="dimmed" w={104} style={{ flexShrink: 0 }} pt={2}>
+              {modulo}
+            </Text>
+            <Group gap={4}>
+              {lista.map((p) => (
+                <Tooltip key={p.codigo} label={p.descripcion} multiline maw={280}>
+                  <Badge size="sm" variant="default" radius="sm" tt="none" fw={500}>
+                    {nombreCortoPermiso(p.codigo, p.descripcion)}
+                  </Badge>
+                </Tooltip>
+              ))}
+            </Group>
+          </Group>
+        ))}
+      </Stack>
+    </>
   );
 }
 
 /** Roles del sistema y sus permisos (matriz aprobada el 2026-11-20; el Administrador los tiene todos). */
 export function Roles() {
   const consulta = useQuery(consultasReferencia.roles());
+  const catalogo = useQuery(consultasReferencia.permisos());
   const [dialogo, setDialogo] = useState<{ rol?: RolSalida } | null>(null);
   if (consulta.isPending) {
     return <Skeleton h={240} radius="md" />;
@@ -168,15 +242,12 @@ export function Roles() {
           const protegido = rol.codigo === ROL_PROTEGIDO;
           return (
             <Card key={rol.codigo}>
-              <Group justify="space-between" align="flex-start" wrap="nowrap">
-                <div>
+              <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+                <div style={{ minWidth: 0 }}>
                   <Group gap="xs">
                     <Text fw={600}>{rol.nombre}</Text>
-                    <Badge variant="outline" radius="sm" size="sm">
-                      {rol.codigo}
-                    </Badge>
                     {rol.es_sistema && (
-                      <Badge variant="light" color="gray" radius="sm" size="sm">
+                      <Badge variant="light" color="gray" radius="sm" size="sm" tt="none">
                         Del sistema
                       </Badge>
                     )}
@@ -191,26 +262,15 @@ export function Roles() {
                   leftSection={protegido ? <IconLock size={14} /> : <IconShieldCog size={14} />}
                   disabled={protegido}
                   onClick={() => setDialogo({ rol })}
+                  style={{ flexShrink: 0 }}
+                  aria-label={
+                    protegido ? "Todos los permisos" : `Editar los permisos de ${rol.nombre}`
+                  }
                 >
-                  {protegido ? "Todos los permisos" : "Permisos"}
+                  {protegido ? "Todos los permisos" : "Editar permisos"}
                 </Button>
               </Group>
-              <Text size="xs" c="dimmed" mt="sm">
-                {rol.permisos.length} permisos
-              </Text>
-              <Group gap={4} mt={6}>
-                {rol.permisos.map((permiso) => (
-                  <Badge
-                    key={permiso}
-                    size="xs"
-                    variant="default"
-                    radius="sm"
-                    style={{ textTransform: "none" }}
-                  >
-                    {permiso}
-                  </Badge>
-                ))}
-              </Group>
+              <PermisosDelRol permisos={rol.permisos} catalogo={catalogo.data ?? []} />
             </Card>
           );
         })}

@@ -1,9 +1,16 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api, resultado } from "@/api/cliente";
+import type { UsuarioDetalle } from "@/api/esquema";
 import { TAMANO_PAGINA } from "@/diseno/filtros";
 
 export const consultasAdministracion = {
-  usuarios: (f: { texto?: string; activo?: boolean; rol?: string; desplazamiento: number }) =>
+  usuarios: (f: {
+    texto?: string;
+    activo?: boolean;
+    rol?: string;
+    desplazamiento: number;
+    limite?: number;
+  }) =>
     queryOptions({
       queryKey: ["usuarios", "lista", f],
       queryFn: ({ signal }) =>
@@ -14,7 +21,7 @@ export const consultasAdministracion = {
                 texto: f.texto || undefined,
                 activo: f.activo,
                 rol: f.rol || undefined,
-                limite: TAMANO_PAGINA,
+                limite: f.limite ?? TAMANO_PAGINA,
                 desplazamiento: f.desplazamiento,
               },
             },
@@ -22,6 +29,27 @@ export const consultasAdministracion = {
           }),
         ),
       placeholderData: keepPreviousData,
+    }),
+  /** Todos los usuarios (para mostrar nombres y elegirlos en los filtros de la auditoría). */
+  todosLosUsuarios: () =>
+    queryOptions({
+      queryKey: ["usuarios", "todos"],
+      queryFn: async ({ signal }) => {
+        const usuarios: UsuarioDetalle[] = [];
+        for (let desplazamiento = 0; ; desplazamiento += 100) {
+          const lote = await resultado(
+            api.GET("/api/v1/usuarios", {
+              params: { query: { limite: 100, desplazamiento } },
+              signal,
+            }),
+          );
+          usuarios.push(...lote.items);
+          if (usuarios.length >= lote.total || lote.items.length === 0) {
+            return usuarios;
+          }
+        }
+      },
+      staleTime: 5 * 60_000,
     }),
   usuario: (id: number) =>
     queryOptions({
