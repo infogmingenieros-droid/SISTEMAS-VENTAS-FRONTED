@@ -97,9 +97,31 @@ En desarrollo, Vite reenvía `/api` al backend (proxy), así que navegador, fron
 - `.npmrc`: versiones exactas (`save-exact`), solo paquetes publicados hace **14 días o más** (`min-release-age=14`), sin scripts de instalación de terceros (`ignore-scripts`) y con la versión de Node exigida (`engine-strict`).
 - El CI instala con `npm ci` (lockfile con hashes de integridad), audita las dependencias de producción y usa acciones de GitHub fijadas por commit.
 
-## Despliegue (Fase 11)
+## Despliegue (Railway)
 
-La compilación (`dist/`) es estática. Se publicará detrás de un proxy inverso que sirva la aplicación y reenvíe `/api` al backend en el **mismo origen**: así la cookie de refresco conserva `SameSite=Lax` y no hace falta abrir CORS. El proxy también añadirá las cabeceras de seguridad (CSP, HSTS) y el retorno a `index.html` de las rutas de la SPA.
+La imagen de producción (`Dockerfile`) compila la aplicación con Node y la sirve con [Caddy](https://caddyserver.com/) (`Caddyfile`). `railway.json` indica a Railway que construya con ese Dockerfile y use `GET /` como verificación de salud. El servidor:
+
+- escucha en `$PORT` (Railway termina HTTPS en su borde);
+- sirve `dist/` con retorno a `index.html` para las rutas de la SPA (los archivos de `/assets` inexistentes devuelven 404);
+- reenvía `/api/*` al backend indicado en `BACKEND_URL`, en el **mismo origen**: la cookie de refresco conserva `SameSite=Lax` y el navegador nunca habla directo con la API;
+- añade las cabeceras de seguridad (CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), compresión y caché larga para los archivos con hash (`index.html` sin caché, para tomar cada versión).
+
+### Variables de entorno
+
+| Variable      | Obligatoria | Valor                                         | Notas                                                                                                     |
+| ------------- | ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `BACKEND_URL` | Sí          | `http://<servicio-api>.railway.internal:8000` | URL base de la API (sin `/api`). Por la red privada de Railway, sin dominio público. Sin ella no arranca. |
+| `PORT`        | —           | La inyecta Railway                            | Puerto de escucha; 8080 por defecto.                                                                      |
+
+No hay variables `VITE_*` en producción: la aplicación llama a `/api/v1` en su propio origen. En el backend, `CORS_ORIGENES` debe incluir el dominio público de este frontend (además de CORS, valida el origen al renovar la sesión), y la API debe tener `PORT=8000` para que `BACKEND_URL` sea estable.
+
+### Prueba local de la imagen
+
+```bash
+docker build -t gm-ventas-frontend .
+docker run --rm -p 8080:8080 -e BACKEND_URL=http://host.docker.internal:8000 gm-ventas-frontend
+# http://localhost:8080 (el backend local debe aceptar ese origen en CORS_ORIGENES)
+```
 
 ## Convenciones
 
