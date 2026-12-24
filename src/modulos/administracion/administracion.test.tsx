@@ -130,7 +130,9 @@ describe("Usuarios y roles", () => {
       within(dialogo).queryByRole("button", { name: "Agregar permisos" }),
     ).not.toBeInTheDocument();
     expect(within(dialogo).getByText(/no tiene permisos propios/)).toBeInTheDocument();
-    expect(within(dialogo).getByRole("checkbox", { name: /Consultar clientes/ })).toBeVisible();
+    expect(
+      await within(dialogo).findByRole("checkbox", { name: /Consultar clientes/ }),
+    ).toBeVisible();
   });
 
   it("el rol Administrador no se puede editar y los demás sí", async () => {
